@@ -26,6 +26,7 @@ Just start typing. Everything saves by itself.
 | Type a table row and press Tab   | the columns line up             |
 | Hover a note in the sidebar      | pin it to the top               |
 | Settings, then Back up to GitHub | your notes go to a private repo |
+| Settings, then Fix grammar       | Tab fixes your typos and grammar |
 
 - [x] Open Sharp
 - [ ] Write your first note

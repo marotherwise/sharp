@@ -159,6 +159,8 @@ namespace Sharp
             Freeze();
             loading = true;
             HidePopover();
+            fix = null;
+            checkGen++;
             loadedReadable = Program.TryReadNote(Program.CurrentId(), out loadedDisk, out loadedExists);
             string md = loadedReadable ? loadedDisk : "";
             ed.ReadOnly = !loadedReadable;

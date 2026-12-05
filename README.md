@@ -25,6 +25,7 @@ Big apps are great for big projects. Most notes are small: a list, an idea, a li
 - Find and replace inside a note, search across all notes
 - Pin the notes you keep coming back to
 - Stays in the tray, **Ctrl+Alt+N** opens it from anywhere
+- Optional grammar fix for English that runs on your PC (see below)
 - Optional backup of your notes to a private GitHub repo
 - No account, no cloud, no installer, nothing running in the background unless you want it
 
@@ -39,6 +40,12 @@ build.cmd
 ```
 
 Runs on Windows 10 and 11.
+
+## Grammar fix
+
+Turn it on in Settings. Sharp downloads a small model once (about 103 MB) and from then on checks each sentence when you finish it. A fix shows as a dotted underline with a hint at the bottom: **Tab** takes it, **Esc** or just typing on ignores it. Code, links, tables and styled text are left alone.
+
+The model runs offline on your own PC, so your text never leaves it. It's [Unbabel/gec-t5_small](https://huggingface.co/Unbabel/gec-t5_small) (Apache-2.0) running on [ONNX Runtime](https://onnxruntime.ai) (MIT), and every downloaded file is checked against a fixed SHA-256. The `model\` folder has the scripts to train Sharp's own version of it.
 
 ## Shortcuts
 
@@ -74,6 +81,7 @@ Nothing leaves your PC unless you turn on the GitHub backup in Settings. That us
 
 ```
 src\       the app, one file per part (editor, sidebar, markdown, sync...)
+model\     training and export scripts for the grammar model
 assets\    icons, manifest and the welcome note
 tools\     the script that draws the logo
 build.cmd  builds Sharp.exe

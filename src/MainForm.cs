@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
@@ -162,8 +162,10 @@ namespace Sharp
             {
                 if (!loadedReadable) return;
                 bool done = false;
-                if (e.KeyCode == Keys.Enter && e.Modifiers == Keys.None) done = TableEnter() || ContinueBlock();
-                else if (e.KeyCode == Keys.Tab && (e.Modifiers == Keys.None || e.Modifiers == Keys.Shift)) done = TableTab(e.Shift);
+                if (e.KeyCode == Keys.Enter && e.Modifiers == Keys.None) { GrammarOnEnter(ed.SelectionStart); done = TableEnter() || ContinueBlock(); }
+                else if (e.KeyCode == Keys.Tab && e.Modifiers == Keys.None) done = TabFix() || TableTab(false);
+                else if (e.KeyCode == Keys.Tab && e.Modifiers == Keys.Shift) done = TableTab(true);
+                else if (e.KeyCode == Keys.Escape && e.Modifiers == Keys.None) done = EscFix();
                 if (done)
                 {
                     e.Handled = true;
@@ -179,6 +181,7 @@ namespace Sharp
             ed.CodeRuns = CodeSpanRuns;
             ed.FenceBlocks = FencedBlocks;
             ed.FindRuns = FindRunsList;
+            HookGrammar();
             ed.VScroll += delegate { sb.Sync(); };
             ed.ContentsResized += delegate { sb.Sync(); };
             ed.TextChanged += delegate { sb.Sync(); };

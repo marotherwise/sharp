@@ -4,3 +4,4 @@ backup-*/
 model/out/
 model/data/
 model/.venv/
+model/.venv-export/

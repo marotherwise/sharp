@@ -23,6 +23,8 @@ namespace Sharp
         internal static bool CopyRich = false;
         // Stay in the tray after the window closes, with the global quick-open key.
         internal static bool Background = true;
+        // Grammar fixes, once the model is downloaded.
+        internal static bool GrammarOn;
         internal static bool TrayHinted;
         // Posted by a second launch so the running window (even hidden in the tray) shows.
         internal static int ShowMsg;
@@ -148,6 +150,7 @@ namespace Sharp
                     else if (k == "copyrich") CopyRich = n != 0;
                     else if (k == "background") Background = n != 0;
                     else if (k == "trayhint") TrayHinted = n != 0;
+                    else if (k == "grammar") GrammarOn = n != 0;
                 }
             }
             catch { return; }
@@ -174,6 +177,7 @@ namespace Sharp
                 sb.Append("copyrich=").Append(CopyRich ? 1 : 0).Append("\r\n");
                 sb.Append("background=").Append(Background ? 1 : 0).Append("\r\n");
                 sb.Append("trayhint=").Append(TrayHinted ? 1 : 0).Append("\r\n");
+                sb.Append("grammar=").Append(GrammarOn ? 1 : 0).Append("\r\n");
                 var live = new List<string>();
                 foreach (int pid in Pins) if (Ids.Contains(pid)) live.Add(pid.ToString());
                 sb.Append("pins=").Append(string.Join(",", live.ToArray())).Append("\r\n");

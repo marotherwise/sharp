@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -80,6 +80,8 @@ namespace Sharp
         internal Func<List<int>> FenceBlocks;
         // Find-in-note matches, as start,end pairs.
         internal Func<List<int>> FindRuns;
+        // A sentence with a grammar fix waiting, as start,end.
+        internal Func<List<int>> FixRuns;
         // Pictures whose character lies in [a, b): screen box and clean rendering.
         internal Func<int, int, List<KeyValuePair<Rectangle, Bitmap>>> Pictures;
 
@@ -164,6 +166,7 @@ namespace Sharp
             List<int> code = CodeRuns != null ? CodeRuns() : null;
             List<int> blocks = FenceBlocks != null ? FenceBlocks() : null;
             List<int> found = FindRuns != null ? FindRuns() : null;
+            List<int> fixes = FixRuns != null ? FixRuns() : null;
             int sa = SelectionStart, sl = SelectionLength;
             var pics = sl > 0 && Pictures != null ? Pictures(sa, sa + sl) : null;
             if (pics != null && pics.Count > 0)
@@ -181,6 +184,7 @@ namespace Sharp
                     }
                 }
             bool none = sel.Count == 0 && (runs == null || runs.Count == 0) && (found == null || found.Count == 0) &&
+                        (fixes == null || fixes.Count == 0) &&
                         (code == null || code.Count == 0) && (blocks == null || blocks.Count == 0);
             if (none) return;
             using (var g = Graphics.FromHwnd(Handle))
@@ -210,6 +214,13 @@ namespace Sharp
                         for (int k = 0; k + 1 < found.Count; k += 2)
                             foreach (var r in Shapes(found[k], found[k + 1], t))
                                 g.FillRectangle(b, Rectangle.Round(r));
+                }
+                if (fixes != null && fixes.Count > 0)
+                {
+                    using (var p = new Pen(Color.FromArgb(210, Theme.HiWash), 1.5f) { DashStyle = DashStyle.Dot })
+                        for (int k = 0; k + 1 < fixes.Count; k += 2)
+                            foreach (var r in Shapes(fixes[k], fixes[k + 1], t))
+                                g.DrawLine(p, r.Left + 2, r.Bottom - 2, r.Right - 2, r.Bottom - 2);
                 }
                 if (runs != null && runs.Count > 0)
                 {

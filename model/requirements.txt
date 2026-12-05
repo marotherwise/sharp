@@ -1,0 +1,8 @@
+# Training. Install PyTorch with CUDA first, from the command pytorch.org gives for your GPU.
+torch>=2.2
+transformers>=5
+datasets>=3
+pyarrow
+sentencepiece>=0.2
+accelerate>=1
+protobuf

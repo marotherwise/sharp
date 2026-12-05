@@ -134,7 +134,8 @@ namespace Sharp
         internal Action<bool> BackgroundChanged;
         internal Action OpenWelcome;
         FlatButton smaller, larger;
-        Check fmt, copy, quick;
+        Check fmt, copy, quick, gram;
+        FlatButton getGram, dropGram;
 
         TextBox name;
         Check priv;
@@ -193,6 +194,36 @@ namespace Sharp
             quick.Changed = delegate { if (BackgroundChanged != null) BackgroundChanged(quick.Checked); Invalidate(); };
             Controls.Add(quick);
 
+            gram = new Check();
+            gram.Checked = Program.GrammarOn;
+            gram.Changed = delegate { Program.GrammarOn = gram.Checked; Save(); Invalidate(); };
+            Controls.Add(gram);
+
+            getGram = new FlatButton();
+            getGram.Link = true;
+            getGram.Act = delegate
+            {
+                if (Grammar.Percent >= 0) Grammar.CancelDownload();
+                else Grammar.StartDownload();
+            };
+            Controls.Add(getGram);
+
+            dropGram = new FlatButton();
+            dropGram.Text = "Remove";
+            dropGram.Link = true;
+            dropGram.Act = delegate
+            {
+                Grammar.Remove();
+                Program.GrammarOn = false;
+                Save();
+                GrammarState();
+            };
+            Controls.Add(dropGram);
+
+            Action changed = delegate { try { if (IsHandleCreated) BeginInvoke(new Action(GrammarState)); } catch { } };
+            Grammar.Changed += changed;
+            FormClosed += delegate { Grammar.Changed -= changed; };
+
             name = new TextBox();
             name.BorderStyle = BorderStyle.None;
             name.BackColor = Theme.Panel;
@@ -233,8 +264,29 @@ namespace Sharp
 
             Shown += OnShown;
             FormClosing += delegate(object sender, FormClosingEventArgs e) { if (busy) e.Cancel = true; };
-            LayoutAll();
+            GrammarState();
             OnName();
+        }
+
+        void GrammarState()
+        {
+            bool have = Grammar.Installed, loading = Grammar.Percent >= 0;
+            if (have && Grammar.Error.Length == 0 && !gram.Checked && Program.GrammarOn) gram.Checked = true;
+            gram.Visible = have && !loading;
+            dropGram.Visible = have && !loading;
+            getGram.Visible = !have || loading;
+            getGram.Text = loading ? "Cancel" : "Download";
+            if (have) Save();
+            LayoutAll();
+            Invalidate();
+        }
+
+        string GrammarNote()
+        {
+            if (Grammar.Percent >= 0) return "Downloading\u2026 " + Grammar.Percent + "%";
+            if (Grammar.Error.Length > 0 && !Grammar.Installed) return Grammar.Error;
+            if (!Grammar.Installed) return "English. Runs on your PC, " + Grammar.DownloadMb + " MB download.";
+            return gram.Checked ? "Tab takes a fix. Nothing leaves your PC." : "Off. The model stays downloaded.";
         }
 
         int S(int v) { return (int)Math.Round(v * DeviceDpi / 96f); }
@@ -242,8 +294,8 @@ namespace Sharp
         // Layout, in 96-dpi units: plain rows first (each switch with one line saying what
         // it does), then the GitHub backup under a single hairline.
         const int Tall = 54;
-        const int RSize = 14, RFmt = RSize + Row + 4, RCopy = RFmt + Tall, RQuick = RCopy + Tall,
-                  Split = RQuick + Tall + 14,
+        const int RSize = 14, RFmt = RSize + Row + 4, RCopy = RFmt + Tall, RQuick = RCopy + Tall, RGram = RQuick + Tall,
+                  Split = RGram + Tall + 14,
                   HGit = Split + 20, RRepo = HGit + 22, RPriv = RRepo + Row, RGo = RPriv + Row + 18,
                   RMsg = RGo + 44, RFoot = RMsg + 52;
 
@@ -283,6 +335,10 @@ namespace Sharp
             fmt.Bounds = SwitchRect(RFmt, Tall);
             copy.Bounds = SwitchRect(RCopy, Tall);
             quick.Bounds = SwitchRect(RQuick, Tall);
+            gram.Bounds = SwitchRect(RGram, Tall);
+            var gr = SwitchRect(RGram, Tall);
+            getGram.Bounds = new Rectangle(right - getGram.TextWidth, gr.Y, getGram.TextWidth, gr.Height);
+            dropGram.Bounds = new Rectangle(gr.X - S(14) - dropGram.TextWidth, gr.Y, dropGram.TextWidth, gr.Height);
 
             welcome.Bounds = new Rectangle(S(Pad), S(RFoot) + S(8), welcome.TextWidth, S(24));
 
@@ -432,10 +488,10 @@ namespace Sharp
         }
 
         // A switch row: its name, and under it one quiet line saying what it does.
-        void Option(Graphics g, string title, string sub, int top)
+        void Option(Graphics g, string title, string sub, int top, int reserve = 76)
         {
             var flags = TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-            int w = ClientSize.Width - 2 * S(Pad) - S(76);
+            int w = ClientSize.Width - 2 * S(Pad) - S(reserve);
             int th = TextRenderer.MeasureText(g, "Ag", Body, new Size(w, 100), TextFormatFlags.NoPadding).Height;
             int sh = TextRenderer.MeasureText(g, "Ag", Small, new Size(w, 100), TextFormatFlags.NoPadding).Height;
             int y = S(top) + (S(Tall) - th - S(3) - sh) / 2;
@@ -466,6 +522,7 @@ namespace Sharp
             Option(g, "Styled text", fmt.Checked ? "Bold and big headings. Ctrl+/ to switch." : "Showing raw markdown. Ctrl+/ to switch.", RFmt);
             Option(g, "Copy with style", copy.Checked ? "Other apps get bold and headings too." : "Other apps get plain text.", RCopy);
             Option(g, "Keep running", quick.Checked ? "Stays in the tray. Ctrl+Alt+N opens it." : "Closing the window quits Sharp.", RQuick);
+            Option(g, "Fix grammar", GrammarNote(), RGram, dropGram.Visible ? 140 : 90);
 
             using (var pen = new Pen(Theme.Hairline))
                 g.DrawLine(pen, pad, S(Split), right, S(Split));
