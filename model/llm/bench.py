@@ -1,7 +1,11 @@
-"""Compare grammar models on hard sentences, on CPU, through llama-server.
+"""Try a grammar model on hard sentences, on CPU, through llama-server, with the prompt Sharp sends.
 
-    python bench.py models/Qwen3.5-2B-Q4_K_M.gguf
-    python bench.py t5            (the current ONNX model, for comparison)
+    python bench.py out/sharp-fixer-2b.gguf
+    python bench.py out/sharp-fixer-2b.gguf --teacher    (the long instruction distill.py gives the teacher)
+    python bench.py Qwen/Qwen3.5-2B                       (a Hugging Face model, on the GPU)
+
+Each test is the text before the sentence (what Sharp sends as the earlier text) and the sentence.
+The model's raw answer is shown; Sharp's own checks (Grammar.Accept) come after it in the app.
 """
 import json
 import os
@@ -13,55 +17,61 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 TESTS = [
-    "Please I want the model to be smart, this model look dumb.",
-    "i dont want it like windows dumb native, i want it like real ai that fix text",
-    "Their going too the store tomorow, and there car is broke.",
-    "Me and him goes to the gym everyday but he never lift heavy.",
-    "I would of went if I knew it was this much fun.",
-    "The data shows that less people are reading books then before.",
-    "Can you borrow me your charger? Mine is dead since yesterday.",
-    "Its been a long time since we last seen each other, how you been?",
-    "I recieved you're email and I will definately reply by monday.",
-    "The effect of the new policy are still not clear for most of employees.",
-    "She told me she is coming tomorrow but she didnt said what time.",
-    "Despite of the rain we decided to go hiking, it was a great idea.",
-    "I'm looking forward to hear from you soon.",
-    "The team have discussed about the problem in yesterday meeting.",
-    "lowkey this app is fire, ngl i use it everyday",
-    "He has a lot of experiences in software developing.",
-    "This sentence is already perfectly fine.",
-    "We shipped the update on Friday, and nobody noticed.",
-    "If I would have known, I would have told you.",
-    "The informations you gave me was very usefull.",
-    "I seen the movie last night and it was more better then the book.",
-    "Every students in the class have they're own laptop.",
-    "Call me when you arrive to the airport, I will pick up you.",
-    "Run `npm install` then open http://localhost:3000 in you browser.",
+    ("", "Please I want the model to be smart, this model look dumb."),
+    ("", "i dont want it like windows dumb native, i want it like real ai that fix text"),
+    ("", "Their going too the store tomorow, and there car is broke."),
+    ("", "Me and him goes to the gym everyday but he never lift heavy."),
+    ("", "I would of went if I knew it was this much fun."),
+    ("", "The data shows that less people are reading books then before."),
+    ("", "Can you borrow me your charger? Mine is dead since yesterday."),
+    ("", "Its been a long time since we last seen each other, how you been?"),
+    ("", "I recieved you're email and I will definately reply by monday."),
+    ("", "The effect of the new policy are still not clear for most of employees."),
+    ("", "She told me she is coming tomorrow but she didnt said what time."),
+    ("", "Despite of the rain we decided to go hiking, it was a great idea."),
+    ("", "I'm looking forward to hear from you soon."),
+    ("", "The team have discussed about the problem in yesterday meeting."),
+    ("", "lowkey this app is fire, ngl i use it everyday"),
+    ("", "He has a lot of experiences in software developing."),
+    ("", "This sentence is already perfectly fine."),
+    ("", "We shipped the update on Friday, and nobody noticed."),
+    ("", "If I would have known, I would have told you."),
+    ("", "The informations you gave me was very usefull."),
+    ("", "I seen the movie last night and it was more better then the book."),
+    ("", "Every students in the class have they're own laptop."),
+    ("", "Call me when you arrive to the airport, I will pick up you."),
+    ("", "Run `npm install` then open http://localhost:3000 in you browser."),
+    # The writer's own English: nothing to change but the mistakes.
+    ("", "My favourite colour is grey and I realise its not for everyone."),
+    ("", "We travelled to the city centre and organised a programme for the kids."),
+    ("", "The theatre was full and the neighbours was very loud."),
+    ("", "I realize the color of the theater seats is gray."),
+    ("", "See you this arvo at the servo, mate."),
+    ("", "Mum said the lift in our block of flats is broken again."),
+    # The text before the sentence tells the model which names and words are meant.
+    ("I've been learning Kubernetes for work. My manager, Priyanka, set up the cluster last week.",
+     "priyanka said the kubernets cluster are ready now"),
+    ("Our app is called Zentrio and it runs on Windows.", "I think zentrio need a better logo"),
+    ("Me and Siobhan are going to Galway next weekend.", "siobhan booked the hostel but she dont know the address"),
+    ("We use the FlimFlam app for lesson plans at St. Jude's.", "The flimflam app crash every time I open it"),
+    ("Note to self: call Dr. Okonkwo about the results.", "Dr. Okonkow said the results was fine."),
+    ("The colour scheme for the new website is teal and grey.", "I need to finalise the colour of the buttons tomorow."),
 ]
 
-SYSTEM = ("You fix English text. Correct spelling, grammar, punctuation and capitalization, and replace "
-          "words that are clearly wrong. Keep the writer's meaning, tone, slang and wording otherwise. "
-          "Don't add or remove information. Leave code and links as they are. "
-          "Reply with the corrected text only.")
-SHORT = "Fix the English text. Reply with the corrected text only."   # what Sharp sends; see train_llm.py
-if "--short" in sys.argv:
-    sys.argv.remove("--short")
-    SYSTEM = SHORT
+SYSTEM = ("Fix the English text. Keep the writer's spelling (British, American or any other English), "
+          "names and words. Reply with the corrected text only.")   # what Sharp sends; see train_llm.py
+if "--teacher" in sys.argv:
+    sys.argv.remove("--teacher")
+    sys.path.insert(0, HERE)
+    from distill import TEACHER as SYSTEM
+OLD = "--v2" in sys.argv   # model v2 (Sharp 1.1): a shorter instruction, and it never saw earlier text
+if OLD:
+    sys.argv.remove("--v2")
+    SYSTEM = "Fix the English text. Reply with the corrected text only."
 
 
-def t5():
-    sys.path.insert(0, os.path.join(HERE, ".."))
-    import onnxruntime as ort
-    from transformers import AutoTokenizer
-    from export import fix
-    d = os.path.join(HERE, "..", "out", "onnx")
-    tok = AutoTokenizer.from_pretrained(os.path.join(HERE, "..", "out", "model"))
-    enc = ort.InferenceSession(os.path.join(d, "encoder_model.onnx"))
-    dec = ort.InferenceSession(os.path.join(d, "decoder_model.onnx"))
-    for s in TESTS:
-        t = time.time()
-        out = fix(tok, enc, dec, s)
-        yield s, out, time.time() - t
+def user_text(context, text):
+    return "Earlier text: " + context + "\n\nText to fix: " + text if context and not OLD else text
 
 
 def hf(repo):
@@ -71,8 +81,8 @@ def hf(repo):
     from transformers import AutoModelForCausalLM, AutoTokenizer
     tok = AutoTokenizer.from_pretrained(repo)
     model = AutoModelForCausalLM.from_pretrained(repo, dtype=torch.bfloat16).cuda().eval()
-    for s in TESTS:
-        msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}]
+    for c, s in TESTS:
+        msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user_text(c, s)}]
         ids = tok.apply_chat_template(msgs, add_generation_prompt=True, enable_thinking=False,
                                       return_tensors="pt", return_dict=True).to("cuda")
         t = time.time()
@@ -94,8 +104,9 @@ def llm(model, port=8090):
             except Exception:
                 pass
             time.sleep(0.5)
-        for s in TESTS:
-            body = json.dumps({"messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": s}],
+        for c, s in TESTS:
+            body = json.dumps({"messages": [{"role": "system", "content": SYSTEM},
+                                            {"role": "user", "content": user_text(c, s)}],
                                "temperature": 0, "max_tokens": 200,
                                "chat_template_kwargs": {"enable_thinking": False}}).encode()
             t = time.time()
@@ -108,17 +119,11 @@ def llm(model, port=8090):
 
 def main():
     what = sys.argv[1]
-    if what == "t5":
-        rows = t5()
-    elif what.endswith(".gguf"):
-        rows = llm(os.path.join(HERE, what))
-    else:
-        rows = hf(what)
-    total, changed_ok = 0.0, 0
+    rows = llm(os.path.join(HERE, what)) if what.endswith(".gguf") else hf(what)
+    total = 0.0
     for s, out, sec in rows:
         total += sec
-        mark = "  " if out != s else "= "
-        print(f"{sec*1000:6.0f} ms {mark}{out}")
+        print(f"{sec*1000:6.0f} ms {'= ' if out == s else '  '}{out}")
     print(f"avg {total / len(TESTS) * 1000:.0f} ms per sentence")
 
 

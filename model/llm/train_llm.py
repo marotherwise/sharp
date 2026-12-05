@@ -1,9 +1,10 @@
 """Fine-tune Qwen3.5-2B (Apache-2.0) into Sharp's text fixer, with LoRA.
 
-    python make_data.py
+    python make_context.py build
     python train_llm.py
 
-Saves the merged model to out/fixer. The prompt here is the one Sharp sends, so keep them in step.
+Saves the merged model to out/fixer3. The prompt here is the one Sharp sends (Grammar.cs), so keep
+them in step: the system text, and the user text with the earlier text in front when there is any.
 """
 import argparse
 import json
@@ -21,12 +22,18 @@ from torch.utils.data import Dataset
 from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
 
 BASE = "Qwen/Qwen3.5-2B"
-SYSTEM = "Fix the English text. Reply with the corrected text only."
+SYSTEM = ("Fix the English text. Keep the writer's spelling (British, American or any other English), "
+          "names and words. Reply with the corrected text only.")
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def prompt(tok, text):
-    msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}]
+def user_text(r):
+    c = r.get("context", "")
+    return "Earlier text: " + c + "\n\nText to fix: " + r["input"] if c else r["input"]
+
+
+def prompt(tok, r):
+    msgs = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user_text(r)}]
     return tok.apply_chat_template(msgs, add_generation_prompt=True, enable_thinking=False, tokenize=False)
 
 
@@ -36,10 +43,10 @@ class Pairs(Dataset):
     def __init__(self, tok, rows):
         self.items = []
         for r in rows:
-            p = tok(prompt(tok, r["input"]), add_special_tokens=False)["input_ids"]
+            p = tok(prompt(tok, r), add_special_tokens=False)["input_ids"]
             a = tok(r["output"] + "<|im_end|>\n", add_special_tokens=False)["input_ids"]
-            ids = (p + a)[:384]
-            self.items.append((ids, ([-100] * len(p) + a)[:384]))
+            ids = (p + a)[:640]
+            self.items.append((ids, ([-100] * len(p) + a)[:640]))
 
     def __len__(self):
         return len(self.items)
@@ -64,10 +71,10 @@ def collate(pad):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default=os.path.join(HERE, "data", "fix.jsonl"))
+    ap.add_argument("--data", default=os.path.join(HERE, "data", "mix.jsonl"))
     ap.add_argument("--limit", type=int, default=0, help="use only this many examples (for a quick test)")
     ap.add_argument("--epochs", type=float, default=1.0)
-    ap.add_argument("--out", default=os.path.join(HERE, "out", "fixer"))
+    ap.add_argument("--out", default=os.path.join(HERE, "out", "fixer3"))
     a = ap.parse_args()
 
     rows = [json.loads(l) for l in open(a.data, encoding="utf-8")]
@@ -107,8 +114,9 @@ def main():
 
     model.eval()
     for r in held[:8]:
-        ids = tok(prompt(tok, r["input"]), return_tensors="pt", add_special_tokens=False).to(model.device)
+        ids = tok(prompt(tok, r), return_tensors="pt", add_special_tokens=False).to(model.device)
         out = model.generate(**ids, max_new_tokens=200, do_sample=False)
+        print("ctx: " + r.get("context", ""))
         print("in : " + r["input"])
         print("out: " + tok.decode(out[0, ids["input_ids"].shape[1]:], skip_special_tokens=True).strip())
         print("ref: " + r["output"] + "\n")

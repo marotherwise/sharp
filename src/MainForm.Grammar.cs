@@ -20,6 +20,8 @@ namespace Sharp
 
         void HookGrammar()
         {
+            // Grammar was on, but a new Sharp wants a newer model: fetch it in the background.
+            if (Program.GrammarOn && !Grammar.Installed && System.IO.Directory.Exists(Grammar.Dir)) Grammar.StartDownload();
             ed.FixRuns = FixRunsList;
             ed.KeyPress += delegate(object o, KeyPressEventArgs e)
             {
@@ -84,12 +86,31 @@ namespace Sharp
             if (sentence == lastChecked) return;   // the pause after a period would check it again
             lastChecked = sentence;
 
+            string context = TextBefore(v, start, fm);
             int gen = ++checkGen;
-            Task.Factory.StartNew(delegate { return Grammar.Fix(sentence); }).ContinueWith(delegate(Task<string> t)
+            Task.Factory.StartNew(delegate { return Grammar.Fix(sentence, context); }).ContinueWith(delegate(Task<string> t)
             {
                 if (t.IsFaulted || t.Result == null || IsDisposed) return;
                 try { BeginInvoke(new Action(delegate { Offer(gen, start, sentence, t.Result); })); } catch { }
             });
+        }
+
+        // The prose just before a sentence, so the model knows the names and words in use:
+        // no code blocks or tables, and no list or heading markers.
+        static string TextBefore(string v, int start, bool[] fenced)
+        {
+            int from = Math.Max(0, start - 1200);
+            var sb = new System.Text.StringBuilder();
+            foreach (string line in v.Substring(from, start - from).Split('\n'))
+            {
+                int at = from;
+                from += line.Length + 1;
+                if (at < fenced.Length && fenced[at]) continue;
+                string t = line.TrimEnd('\r');
+                if (t.TrimStart().StartsWith("|") || t.TrimStart().StartsWith("```")) continue;
+                sb.Append(t.Substring(LineMarker.Match(t).Length)).Append(' ');
+            }
+            return Grammar.Context(sb.ToString());
         }
 
         void Offer(int gen, int at, string was, string corrected)

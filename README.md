@@ -45,7 +45,9 @@ Runs on Windows 10 and 11.
 
 Turn it on in Settings. Sharp downloads a small AI model once (about 1.3 GB) and from then on checks each sentence when you finish it, or when you pause typing. It fixes spelling, grammar, punctuation and wrong words, and keeps your own wording and tone. A fix shows as a dotted underline with a hint at the bottom: **Tab** takes it, **Esc** or just typing on ignores it. Code, links, tables and styled text are left alone.
 
-The model runs offline on your own PC, so your text never leaves it. It's Sharp's own model: [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) (Apache-2.0) fine-tuned for fixing text on sentences from [C4_200M](https://github.com/google-research-datasets/C4_200M-synthetic-dataset-for-grammatical-error-correction), running on [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT). It needs a few seconds the first time and about a second per sentence after that. Every downloaded file is checked against a fixed SHA-256. The `model\llm` folder has the scripts that trained it.
+It reads the text just before the sentence, so names and words you already used are spelled the same way. It keeps your English as you write it: colour stays colour, color stays color. A fix never puts in a word that isn't English or a name you didn't write: Sharp checks every fix against the [English Speller Database](https://github.com/en-wl/wordlist) word list first.
+
+The model runs offline on your own PC, so your text never leaves it. It's Sharp's own model: [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) (Apache-2.0) fine-tuned for fixing text, taught by [Qwen3.5-9B](https://huggingface.co/Qwen/Qwen3.5-9B) on notes in British, American, Australian, Canadian, Indian and Irish English and sentences from [C4_200M](https://github.com/google-research-datasets/C4_200M-synthetic-dataset-for-grammatical-error-correction), running on [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT). It needs a few seconds the first time and about a second per sentence after that. Every downloaded file is checked against a fixed SHA-256. The `model\llm` folder has the scripts that trained it.
 
 ## Shortcuts
 

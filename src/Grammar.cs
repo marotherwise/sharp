@@ -24,8 +24,8 @@ namespace Sharp
         }
 
         // Sharp's own model, trained with the scripts in model/llm. Every file is checked by SHA-256.
-        const string Model = "https://github.com/n0tmar/sharp/releases/download/model-v2/";
-        const string ModelFile = "sharp-fixer-2b.gguf";
+        const string Model = "https://github.com/n0tmar/sharp/releases/download/model-v3/";
+        const string ModelFile = "sharp-fixer-2b-v3.gguf";
         // llama.cpp's own Windows build. Only the DLLs Sharp needs are read out of the zip,
         // with HTTP range requests. ggml picks the ggml-cpu build that suits the processor.
         const string Runtime = "https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-win-cpu-x64.zip";
@@ -55,7 +55,8 @@ namespace Sharp
             Dll("ggml-cpu-sse42.dll", "814740a0f8d032197ed4d25846fbc4172e7fe932f0de15594a179a13251313bf", 977408),
             Dll("ggml-cpu-x64.dll", "bd2c530012f87e5e8adffba0d877b2719d1a81ae214ac93a2481c34ff16e4d8e", 970240),
             Dll("ggml-cpu-zen4.dll", "e90068586d8e681d74eb5981677be3538368f37e04b792851898498e2f804d69", 1733632),
-            new Part { File = ModelFile, Url = Model + ModelFile, Sha256 = "c8edb1a725da61f06523865e785bc6844f6a8ba8cf6afe49f5861935b680219e", Size = 1285207680 },
+            new Part { File = ModelFile, Url = Model + ModelFile, Sha256 = "e34363fa6643ec5a2c497b70c3c08a16231acd74ed24ebbf8c6a768f848121d9", Size = 1285207680 },
+            new Part { File = WordsFile, Url = Model + WordsFile, Sha256 = "f3bcf99e887b7c1bbdb3479f9a6ef38e80decae97525fe3929d5f37c163d793b", Size = 1859533 },
         };
 
         internal static string Dir { get { return Path.Combine(Program.DataDir, "grammar"); } }
@@ -280,20 +281,23 @@ namespace Sharp
         static bool broken;
 
         // The corrected sentence, or null when there is nothing to fix or it cannot be
-        // checked. Blocking: call it off the UI thread.
-        internal static string Fix(string sentence)
+        // checked. context is the text just before the sentence, so names and words the
+        // writer already used are spelled the same way. Blocking: call it off the UI thread.
+        internal static string Fix(string sentence, string context)
         {
             if (!Worth(sentence)) return null;
+            context = context ?? "";
             lock (gate)
             {
                 if (broken || !Installed) return null;
                 try
                 {
+                    if (words == null) LoadWords();
                     if (engine == null) engine = new Llama(Dir, ModelFile);
                     lastUse = DateTime.UtcNow;
-                    string fixedText = Correct(engine, sentence);
+                    string fixedText = Correct(engine, sentence, context);
                     lastUse = DateTime.UtcNow;
-                    return Accept(sentence, fixedText) ? fixedText : null;
+                    return Accept(sentence, fixedText, context);
                 }
                 catch { broken = true; Unload(); return null; }
             }
@@ -323,14 +327,164 @@ namespace Sharp
             return words >= 2 && letters > 0 && ascii * 10 >= letters * 9;
         }
 
-        // A fix is kept only if it looks like a correction, not a rewrite of the whole thing.
-        static bool Accept(string before, string after)
+        static readonly Regex WordRx = new Regex(@"[A-Za-z]+(?:['’][A-Za-z]+)*", RegexOptions.Compiled);
+
+        // The fix as it will be offered, or null. A fix is kept only if it looks like a
+        // correction, not a rewrite. It may not bring in a word that isn't English, unless the
+        // writer used it nearby, nor change a name the writer uses. The writer's own spelling
+        // is put back where the model swapped it for another country's (colour, color).
+        static string Accept(string before, string after, string context)
         {
-            if (string.IsNullOrEmpty(after)) return false;
+            if (string.IsNullOrEmpty(after)) return null;
+            before = before.Trim();
             after = after.Trim();
-            if (after == before.Trim()) return false;
-            int d = Distance(before.Trim(), after);
-            return d <= Math.Max(6, before.Length * 2 / 5);
+            if (after == before || Distance(before, after) > Math.Max(6, before.Length * 2 / 5)) return null;
+
+            var b = WordRx.Matches(before);
+            var a = WordRx.Matches(after);
+            var bw = Lower(b);
+            var aw = Lower(a);
+            var ctx = WordRx.Matches(context);
+            var seen = new HashSet<string>(bw);
+            var names = new HashSet<string>();
+            foreach (Match m in ctx) { seen.Add(m.Value.ToLowerInvariant()); names.Add(m.Value); }
+
+            int[] same = Align(bw, aw);   // the before word each after word kept, or -1
+            var kept = new bool[b.Count];
+            foreach (int i in same) if (i >= 0) kept[i] = true;
+            // A name or term the writer uses in the text around it stays as they spell it.
+            for (int i = 0; i < b.Count; i++)
+                if (!kept[i] && Name(b[i], before, names)) return null;
+
+            var put = new string[a.Count];
+            int prev = -1;
+            for (int j = 0; j < a.Count; j++)
+            {
+                string w = a[j].Value;
+                if (same[j] >= 0)
+                {
+                    prev = same[j];
+                    // Only the case changed: keep words like iPhone or NASA as the writer has them.
+                    string was = b[same[j]].Value;
+                    if (was != w && (InnerCaps(was) || Name(b[same[j]], before, names))) put[j] = was;
+                    continue;
+                }
+                int next = b.Count;
+                for (int k = j + 1; k < a.Count; k++) if (same[k] >= 0) { next = same[k]; break; }
+                string own = null;
+                for (int i = prev + 1; i < next && own == null; i++) if (Variants(bw[i], aw[j])) own = b[i].Value;
+                if (own != null)
+                {
+                    put[j] = char.IsUpper(w[0]) ? char.ToUpperInvariant(own[0]) + own.Substring(1) : own;
+                    continue;
+                }
+                if (seen.Contains(aw[j])) continue;   // the writer's own word, here or just before
+                if (!Known(w)) return null;           // not English: better no fix than a wrong word
+                if (char.IsUpper(w[0]) && !StartsSentence(after, a[j].Index) && w != "I" && !w.StartsWith("I'") && !w.StartsWith("I’"))
+                    return null;                      // a name or acronym the writer never wrote
+            }
+
+            var sb = new StringBuilder(after);
+            for (int j = a.Count - 1; j >= 0; j--)
+                if (put[j] != null) { sb.Remove(a[j].Index, a[j].Length); sb.Insert(a[j].Index, put[j]); }
+            string result = sb.ToString();
+            return result == before ? null : result;
+        }
+
+        static string[] Lower(MatchCollection ms)
+        {
+            var r = new string[ms.Count];
+            for (int i = 0; i < r.Length; i++) r[i] = ms[i].Value.Replace('’', '\'').ToLowerInvariant();
+            return r;
+        }
+
+        // Longest common subsequence of two word lists: for each word of b, the word of a it
+        // matches, or -1 for a word the fix put in.
+        static int[] Align(string[] a, string[] b)
+        {
+            var n = new int[a.Length + 1, b.Length + 1];
+            for (int i = a.Length - 1; i >= 0; i--)
+                for (int j = b.Length - 1; j >= 0; j--)
+                    n[i, j] = a[i] == b[j] ? n[i + 1, j + 1] + 1 : Math.Max(n[i + 1, j], n[i, j + 1]);
+            var r = new int[b.Length];
+            for (int j = 0; j < r.Length; j++) r[j] = -1;
+            for (int i = 0, j = 0; i < a.Length && j < b.Length; )
+            {
+                if (a[i] == b[j]) { r[j] = i; i++; j++; }
+                else if (n[i + 1, j] >= n[i, j + 1]) i++;
+                else j++;
+            }
+            return r;
+        }
+
+        // A capitalized word in the middle of a sentence that the writer also uses nearby.
+        static bool Name(Match m, string s, HashSet<string> nearby)
+        {
+            return char.IsUpper(m.Value[0]) && nearby.Contains(m.Value) && !StartsSentence(s, m.Index) && m.Value != "I";
+        }
+
+        static bool InnerCaps(string w)
+        {
+            for (int i = 1; i < w.Length; i++) if (char.IsUpper(w[i])) return true;
+            return false;
+        }
+
+        static bool StartsSentence(string s, int at)
+        {
+            int i = at - 1;
+            while (i >= 0 && (s[i] == ' ' || s[i] == '"' || s[i] == '\'' || s[i] == '(' || s[i] == '“')) i--;
+            return i < 0 || s[i] == '.' || s[i] == '!' || s[i] == '?' || s[i] == ':';
+        }
+
+        /* ---------------- the word list ---------------- */
+
+        // English words and their country spellings (model/llm/make_words.py), from the
+        // English Speller Database by Kevin Atkinson.
+        const string WordsFile = "sharp-words.txt";
+        static HashSet<string> words;
+        static Dictionary<string, List<int>> spellings;   // word -> group * 8 + its part
+
+        static void LoadWords()
+        {
+            var known = new HashSet<string>(StringComparer.Ordinal);
+            var groups = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+            int g = 0;
+            foreach (string line in File.ReadLines(Path.Combine(Dir, WordsFile)))
+            {
+                if (line.Length == 0 || line[0] == '#') continue;
+                if (line.IndexOf('|') < 0) { known.Add(line.ToLowerInvariant()); continue; }
+                string[] parts = line.Split('|');
+                for (int p = 0; p < parts.Length && p < 8; p++)
+                    foreach (string w in parts[p].Split(' '))
+                    {
+                        if (w.Length == 0) continue;
+                        known.Add(w);
+                        List<int> l;
+                        if (!groups.TryGetValue(w, out l)) groups[w] = l = new List<int>();
+                        l.Add(g * 8 + p);
+                    }
+                g++;
+            }
+            spellings = groups;
+            words = known;
+        }
+
+        static bool Known(string w)
+        {
+            w = w.Replace('’', '\'').ToLowerInvariant();
+            if (words.Contains(w)) return true;
+            return w.EndsWith("'s") && words.Contains(w.Substring(0, w.Length - 2));
+        }
+
+        // The same word spelled for another country: colour and color, realise and realize.
+        static bool Variants(string x, string y)
+        {
+            List<int> gx, gy;
+            if (x == y || !spellings.TryGetValue(x, out gx) || !spellings.TryGetValue(y, out gy)) return false;
+            foreach (int i in gx)
+                foreach (int j in gy)
+                    if (i / 8 == j / 8 && i != j) return true;
+            return false;
         }
 
         static int Distance(string a, string b)
@@ -352,13 +506,27 @@ namespace Sharp
         /* ---------------- the model ---------------- */
 
         // The prompt Sharp's model was trained with (model/llm/train_llm.py): keep them in step.
-        const string Prompt = "<|im_start|>system\nFix the English text. Reply with the corrected text only.<|im_end|>\n" +
+        const string Prompt = "<|im_start|>system\n" + Instruction + "<|im_end|>\n" +
                               "<|im_start|>user\n{0}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
+        const string Instruction = "Fix the English text. Keep the writer's spelling (British, American or any other English), " +
+                              "names and words. Reply with the corrected text only.";
 
-        static string Correct(Llama llm, string text)
+        static string Correct(Llama llm, string text, string context)
         {
-            string answer = llm.Complete(string.Format(Prompt, text), Math.Min(400, text.Length / 2 + 24));
+            string user = context.Length == 0 ? text : "Earlier text: " + context + "\n\nText to fix: " + text;
+            string answer = llm.Complete(string.Format(Prompt, user), Math.Min(400, text.Length / 2 + 24));
             return answer == null ? null : answer.Trim();
+        }
+
+        // The text before a sentence, as the model sees it: a few hundred characters,
+        // starting at a word, on one line.
+        internal static string Context(string before)
+        {
+            string s = Regex.Replace(before, @"\s+", " ").Trim();
+            if (s.Length <= 400) return s;
+            s = s.Substring(s.Length - 400);
+            int sp = s.IndexOf(' ');
+            return sp < 0 ? s : s.Substring(sp + 1);
         }
 
         // The model takes about 1.5 GB of memory while loaded, so let it go after a few idle minutes.
