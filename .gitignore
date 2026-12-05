@@ -1,0 +1,6 @@
+*.exe
+*.pdb
+backup-*/
+model/out/
+model/data/
+model/.venv/

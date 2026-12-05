@@ -1,0 +1,90 @@
+<p align="center">
+  <img src="docs/logo.png" width="96" alt="Sharp logo">
+</p>
+
+<h1 align="center">Sharp</h1>
+
+<p align="center">
+  <b>You don't need a whole workspace to write down a thought.</b><br>
+  A tiny markdown notes app for Windows. Opens in a blink, saves as you type.
+</p>
+
+<p align="center">
+  <img src="docs/screenshot.png" width="820" alt="Sharp with the sidebar open">
+</p>
+
+## Why
+
+Big apps are great for big projects. Most notes are small: a list, an idea, a link you'll need tomorrow. Sharp is for those. It's a single 175 KB program, it starts instantly, and every note is a plain `.md` file on your own PC that any editor can open.
+
+## What it does
+
+- Markdown that renders as you type: headings, **bold**, *italic*, lists, checkboxes, quotes, `code`, tables
+- **Ctrl+/** flips between styled text and raw markdown
+- Paste or drop pictures into a note, drag a corner to resize
+- Find and replace inside a note, search across all notes
+- Pin the notes you keep coming back to
+- Stays in the tray, **Ctrl+Alt+N** opens it from anywhere
+- Optional backup of your notes to a private GitHub repo
+- No account, no cloud, no installer, nothing running in the background unless you want it
+
+## Get it
+
+Download `Sharp.exe` from [Releases](https://github.com/n0tmar/sharp/releases) and run it. That's it.
+
+Or build it yourself. Sharp only needs the C# compiler that already ships with Windows (.NET Framework 4.x), so there's nothing to install:
+
+```
+build.cmd
+```
+
+Runs on Windows 10 and 11.
+
+## Shortcuts
+
+| Keys                 | Does                              |
+| -------------------- | --------------------------------- |
+| Ctrl+N               | New note                          |
+| Ctrl+P               | Search all notes                  |
+| Ctrl+F               | Find (and replace) in this note   |
+| Ctrl+/               | Styled text or raw markdown       |
+| Ctrl+B / I / E       | Bold, italic, code                |
+| Ctrl+H               | Heading                           |
+| Ctrl+Shift+L         | List                              |
+| Ctrl+Enter           | Checkbox                          |
+| Ctrl+K               | Link                              |
+| Ctrl+S               | Save a copy as a file             |
+| Ctrl+Plus / Minus    | Text size                         |
+| Ctrl+PageUp / Down   | Previous / next note              |
+| Ctrl+Alt+N           | Show or hide Sharp from anywhere  |
+
+## Your notes
+
+Everything lives in `%APPDATA%\Sharp`:
+
+```
+notes\    one .md file per note
+media\    pictures you added
+trash\    deleted notes (Undo brings them back)
+```
+
+Nothing leaves your PC unless you turn on the GitHub backup in Settings. That uses your own `gh` login and pushes to a repo you choose.
+
+## Project layout
+
+```
+src\       the app, one file per part (editor, sidebar, markdown, sync...)
+assets\    icons, manifest and the welcome note
+tools\     the script that draws the logo
+build.cmd  builds Sharp.exe
+```
+
+## Say hi
+
+Sharp is made by [n0tmar](https://github.com/n0tmar). If it makes your day a little easier, a ⭐ on this repo means a lot.
+
+Found a bug or have an idea? [Open an issue](https://github.com/n0tmar/sharp/issues).
+
+## License
+
+[MIT](LICENSE)
