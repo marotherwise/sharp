@@ -15,7 +15,7 @@
 
 ## Why
 
-Big apps are great for big projects. Most notes are small: a list, an idea, a link you'll need tomorrow. Sharp is for those. It's a single 175 KB program, it starts instantly, and every note is a plain `.md` file on your own PC that any editor can open.
+Big apps are great for big projects. Most notes are small: a list, an idea, a link you'll need tomorrow. Sharp is for those. It's a single 195 KB program, it starts instantly, and every note is a plain `.md` file on your own PC that any editor can open.
 
 ## What it does
 
