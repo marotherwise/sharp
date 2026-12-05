@@ -45,7 +45,7 @@ Runs on Windows 10 and 11.
 
 Turn it on in Settings. Sharp downloads a small model once (about 103 MB) and from then on checks each sentence when you finish it. A fix shows as a dotted underline with a hint at the bottom: **Tab** takes it, **Esc** or just typing on ignores it. Code, links, tables and styled text are left alone.
 
-The model runs offline on your own PC, so your text never leaves it. It's [Unbabel/gec-t5_small](https://huggingface.co/Unbabel/gec-t5_small) (Apache-2.0) running on [ONNX Runtime](https://onnxruntime.ai) (MIT), and every downloaded file is checked against a fixed SHA-256. The `model\` folder has the scripts to train Sharp's own version of it.
+The model runs offline on your own PC, so your text never leaves it. It's Sharp's own model: [Unbabel/gec-t5_small](https://huggingface.co/Unbabel/gec-t5_small) (Apache-2.0) fine-tuned on 500k sentences from [C4_200M](https://github.com/google-research-datasets/C4_200M-synthetic-dataset-for-grammatical-error-correction), running on [ONNX Runtime](https://onnxruntime.ai) (MIT). Every downloaded file is checked against a fixed SHA-256. The `model\` folder has the scripts that trained it.
 
 ## Shortcuts
 

@@ -12,8 +12,8 @@ using System.Threading;
 
 namespace Sharp
 {
-    // Optional English grammar fixes. A small T5 model (Unbabel gec-t5_small, Apache-2.0,
-    // 60M parameters, INT8) runs on this PC through ONNX Runtime; no text leaves it.
+    // Optional English grammar fixes. A small T5 model (Sharp's own fine-tune of Unbabel
+    // gec-t5_small, 60M parameters, INT8) runs on this PC through ONNX Runtime; no text leaves it.
     // Nothing here is loaded until the user downloads the model in Settings.
     static class Grammar
     {
@@ -23,8 +23,8 @@ namespace Sharp
             internal long Size;
         }
 
-        // Pinned to one commit of the model repo; every file is also checked by SHA-256.
-        const string Model = "https://huggingface.co/TonyRaju/gec-t5-small-coedit-onnx-int8/resolve/1b76cab579f033f1da0e6c98557beeab5d33dd5b/";
+        // Sharp's own model, trained with the scripts in model/. Every file is checked by SHA-256.
+        const string Model = "https://github.com/n0tmar/sharp/releases/download/model-v1/";
         // onnxruntime.dll comes out of Microsoft's own NuGet package. Only that one file
         // is read from it, with HTTP range requests, instead of the whole 108 MB package.
         const string Runtime = "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.1/microsoft.ml.onnxruntime.1.20.1.nupkg";
@@ -32,9 +32,9 @@ namespace Sharp
         internal static readonly Part[] Parts =
         {
             new Part { File = "onnxruntime.dll", Url = Runtime, ZipEntry = "runtimes/win-x64/native/onnxruntime.dll", Sha256 = "4cb41e89b8bf30578e1dd95e9c40292d61974a4bfcd666409302c4f0c5aa8ce0", Size = 11569696 },
-            new Part { File = "encoder_model.onnx", Url = Model + "encoder_model.onnx", Sha256 = "19d8dfa93feda7791e101382d3159d427ca18b0dff1e901133ff0a5c2004569d", Size = 35510133 },
-            new Part { File = "decoder_model.onnx", Url = Model + "decoder_model.onnx", Sha256 = "b1affe3d212b97750432487b462f360a56d0bb87199b8c214659fab5b1936b2e", Size = 58417531 },
-            new Part { File = "tokenizer.json", Url = Model + "tokenizer.json", Sha256 = "5a1e6d0393c72d2c17483eddef327a7090c9a51989f8f2ebc52d5322dcbcacac", Size = 2422434 },
+            new Part { File = "encoder_model.onnx", Url = Model + "encoder_model.onnx", Sha256 = "87fd0bdf9507c4b73b5a40b94a66df492d562509457d2a5022750ecc91fecdee", Size = 35582624 },
+            new Part { File = "decoder_model.onnx", Url = Model + "decoder_model.onnx", Sha256 = "37b6153d89c896df73a580a2e90bee9ff208bcb5f0d1574859a82745bedf77dc", Size = 58584329 },
+            new Part { File = "tokenizer.json", Url = Model + "tokenizer.json", Sha256 = "b43475fe53cdb92de6fe7f9572cbb642abbbe4fb7fd1dac0f007200bfbc33b04", Size = 2422267 },
         };
 
         internal static string Dir { get { return Path.Combine(Program.DataDir, "grammar"); } }
@@ -43,7 +43,12 @@ namespace Sharp
         {
             get
             {
-                foreach (var p in Parts) if (!File.Exists(Path.Combine(Dir, p.File))) return false;
+                // A size that doesn't match means an older model: download the new one.
+                foreach (var p in Parts)
+                {
+                    var f = new FileInfo(Path.Combine(Dir, p.File));
+                    if (!f.Exists || f.Length != p.Size) return false;
+                }
                 return true;
             }
         }
@@ -69,7 +74,11 @@ namespace Sharp
                 foreach (var p in Parts)
                 {
                     string dest = Path.Combine(Dir, p.File);
-                    if (File.Exists(dest)) { done += p.Size; continue; }
+                    if (File.Exists(dest))
+                    {
+                        if (new FileInfo(dest).Length == p.Size) { done += p.Size; continue; }
+                        File.Delete(dest);   // left over from an older model
+                    }
                     string tmp = Path.Combine(Dir, p.File + ".part");
                     long baseDone = done;
                     string err = Fetch(p, tmp, delegate(long got)

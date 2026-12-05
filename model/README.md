@@ -2,7 +2,7 @@
 
 Sharp's optional grammar fix runs a small T5 model on your own PC through ONNX Runtime.
 
-Today the app downloads [Unbabel/gec-t5_small](https://huggingface.co/Unbabel/gec-t5_small) (Apache-2.0, 60M parameters), as an INT8 ONNX export. The scripts here train Sharp's own version on top of it.
+The model is [Unbabel/gec-t5_small](https://huggingface.co/Unbabel/gec-t5_small) (Apache-2.0, 60M parameters), fine-tuned by the scripts here and exported to INT8 ONNX. The app downloads it from the [model-v1 release](https://github.com/n0tmar/sharp/releases/tag/model-v1).
 
 ## Train
 
