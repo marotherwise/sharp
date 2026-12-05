@@ -13,6 +13,8 @@ namespace Sharp
 
         Suggestion fix;
         int checkGen;
+        string lastChecked;
+        readonly Timer pause = new Timer { Interval = 1500 };
 
         static readonly Regex LineMarker = new Regex(@"^[ \t]*(?:#{1,3} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )*", RegexOptions.Compiled);
 
@@ -24,7 +26,23 @@ namespace Sharp
                 if (e.KeyChar == '.' || e.KeyChar == '?' || e.KeyChar == '!')
                     BeginInvoke(new Action(delegate { CheckBefore(ed.SelectionStart); }));
             };
-            ed.TextChanged += delegate { KeepFix(); };
+            ed.TextChanged += delegate
+            {
+                KeepFix();
+                pause.Stop();
+                if (Program.GrammarOn) pause.Start();   // the full check, with its file look-ups, waits for the pause
+            };
+            // A short pause after typing checks the sentence being written, so text without
+            // a final period gets checked too. Only at the end of a line, never mid-edit.
+            pause.Tick += delegate
+            {
+                pause.Stop();
+                if (!GrammarReady || ed.SelectionLength != 0 || fix != null) return;
+                int c = ed.SelectionStart;
+                string v = ed.Text;
+                int le = v.IndexOf('\n', c);
+                if ((le < 0 ? v.Substring(c) : v.Substring(c, le - c)).Trim().Length == 0) CheckBefore(c);
+            };
         }
 
         bool GrammarReady { get { return Program.GrammarOn && Grammar.Installed && loadedReadable && !ed.ReadOnly; } }
@@ -63,6 +81,8 @@ namespace Sharp
             if (!raw)
                 for (int i = start; i < start + sentence.Length && i < styles.Count; i++)
                     if (styles[i] != 0) return;
+            if (sentence == lastChecked) return;   // the pause after a period would check it again
+            lastChecked = sentence;
 
             int gen = ++checkGen;
             Task.Factory.StartNew(delegate { return Grammar.Fix(sentence); }).ContinueWith(delegate(Task<string> t)
@@ -103,6 +123,7 @@ namespace Sharp
             int caret = ed.SelectionStart;
             var st = new List<byte>();
             for (int i = 0; i < f.Fixed.Length; i++) st.Add(0);
+            lastChecked = f.Fixed;   // no need to check the fix itself
             ReplaceSpan(f.At, f.At + f.Was.Length, f.Fixed, st, false);
             int end = f.At + f.Was.Length;
             ed.Select(caret >= end ? caret + f.Fixed.Length - f.Was.Length : Math.Min(caret, f.At + f.Fixed.Length), 0);

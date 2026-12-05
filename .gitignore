@@ -5,3 +5,10 @@ model/out/
 model/data/
 model/.venv/
 model/.venv-export/
+model/llm/bin/
+model/llm/models/
+model/llm/*.zip
+model/llm/src/
+model/llm/out/
+model/llm/data/
+model/llm/cuda/

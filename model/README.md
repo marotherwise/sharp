@@ -1,8 +1,8 @@
-# Grammar model
+# Grammar model, first version
 
-Sharp's optional grammar fix runs a small T5 model on your own PC through ONNX Runtime.
+Sharp now uses a small language model for the grammar fix: see [llm/](llm/).
 
-The model is [Unbabel/gec-t5_small](https://huggingface.co/Unbabel/gec-t5_small) (Apache-2.0, 60M parameters), fine-tuned by the scripts here and exported to INT8 ONNX. The app downloads it from the [model-v1 release](https://github.com/n0tmar/sharp/releases/tag/model-v1).
+This folder made the first one, a T5 model that ran through ONNX Runtime in Sharp 1.0. It's [Unbabel/gec-t5_small](https://huggingface.co/Unbabel/gec-t5_small) (Apache-2.0, 60M parameters), fine-tuned by the scripts here and exported to INT8 ONNX, and it stays in the [model-v1 release](https://github.com/n0tmar/sharp/releases/tag/model-v1).
 
 ## Train
 

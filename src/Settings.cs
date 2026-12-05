@@ -285,7 +285,7 @@ namespace Sharp
         {
             if (Grammar.Percent >= 0) return "Downloading\u2026 " + Grammar.Percent + "%";
             if (Grammar.Error.Length > 0 && !Grammar.Installed) return Grammar.Error;
-            if (!Grammar.Installed) return "English. Runs on your PC, " + Grammar.DownloadMb + " MB download.";
+            if (!Grammar.Installed) return "English. Runs on your PC, " + (Grammar.DownloadMb * 1048576.0 / 1e9).ToString("0.0") + " GB download.";
             return gram.Checked ? "Tab takes a fix. Nothing leaves your PC." : "Off. The model stays downloaded.";
         }
 

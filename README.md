@@ -15,7 +15,7 @@
 
 ## Why
 
-Big apps are great for big projects. Most notes are small: a list, an idea, a link you'll need tomorrow. Sharp is for those. It's a single 195 KB program, it starts instantly, and every note is a plain `.md` file on your own PC that any editor can open.
+Big apps are great for big projects. Most notes are small: a list, an idea, a link you'll need tomorrow. Sharp is for those. It's a single 200 KB program, it starts instantly, and every note is a plain `.md` file on your own PC that any editor can open.
 
 ## What it does
 
@@ -43,9 +43,9 @@ Runs on Windows 10 and 11.
 
 ## Grammar fix
 
-Turn it on in Settings. Sharp downloads a small model once (about 103 MB) and from then on checks each sentence when you finish it. A fix shows as a dotted underline with a hint at the bottom: **Tab** takes it, **Esc** or just typing on ignores it. Code, links, tables and styled text are left alone.
+Turn it on in Settings. Sharp downloads a small AI model once (about 1.3 GB) and from then on checks each sentence when you finish it, or when you pause typing. It fixes spelling, grammar, punctuation and wrong words, and keeps your own wording and tone. A fix shows as a dotted underline with a hint at the bottom: **Tab** takes it, **Esc** or just typing on ignores it. Code, links, tables and styled text are left alone.
 
-The model runs offline on your own PC, so your text never leaves it. It's Sharp's own model: [Unbabel/gec-t5_small](https://huggingface.co/Unbabel/gec-t5_small) (Apache-2.0) fine-tuned on 500k sentences from [C4_200M](https://github.com/google-research-datasets/C4_200M-synthetic-dataset-for-grammatical-error-correction), running on [ONNX Runtime](https://onnxruntime.ai) (MIT). Every downloaded file is checked against a fixed SHA-256. The `model\` folder has the scripts that trained it.
+The model runs offline on your own PC, so your text never leaves it. It's Sharp's own model: [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) (Apache-2.0) fine-tuned for fixing text on sentences from [C4_200M](https://github.com/google-research-datasets/C4_200M-synthetic-dataset-for-grammatical-error-correction), running on [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT). It needs a few seconds the first time and about a second per sentence after that. Every downloaded file is checked against a fixed SHA-256. The `model\llm` folder has the scripts that trained it.
 
 ## Shortcuts
 

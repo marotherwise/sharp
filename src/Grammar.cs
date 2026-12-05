@@ -12,9 +12,9 @@ using System.Threading;
 
 namespace Sharp
 {
-    // Optional English grammar fixes. A small T5 model (Sharp's own fine-tune of Unbabel
-    // gec-t5_small, 60M parameters, INT8) runs on this PC through ONNX Runtime; no text leaves it.
-    // Nothing here is loaded until the user downloads the model in Settings.
+    // Optional English text fixes. Sharp's own fine-tune of Qwen3.5-2B (Apache-2.0) runs on this
+    // PC through llama.cpp; no text leaves it. Nothing here is loaded until the user downloads
+    // the model in Settings.
     static class Grammar
     {
         internal class Part
@@ -23,18 +23,39 @@ namespace Sharp
             internal long Size;
         }
 
-        // Sharp's own model, trained with the scripts in model/. Every file is checked by SHA-256.
-        const string Model = "https://github.com/n0tmar/sharp/releases/download/model-v1/";
-        // onnxruntime.dll comes out of Microsoft's own NuGet package. Only that one file
-        // is read from it, with HTTP range requests, instead of the whole 108 MB package.
-        const string Runtime = "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.1/microsoft.ml.onnxruntime.1.20.1.nupkg";
+        // Sharp's own model, trained with the scripts in model/llm. Every file is checked by SHA-256.
+        const string Model = "https://github.com/n0tmar/sharp/releases/download/model-v2/";
+        const string ModelFile = "sharp-fixer-2b.gguf";
+        // llama.cpp's own Windows build. Only the DLLs Sharp needs are read out of the zip,
+        // with HTTP range requests. ggml picks the ggml-cpu build that suits the processor.
+        const string Runtime = "https://github.com/ggml-org/llama.cpp/releases/download/b13002/llama-b13002-bin-win-cpu-x64.zip";
+
+        static Part Dll(string name, string sha, long size)
+        {
+            return new Part { File = name, Url = Runtime, ZipEntry = name, Sha256 = sha, Size = size };
+        }
 
         internal static readonly Part[] Parts =
         {
-            new Part { File = "onnxruntime.dll", Url = Runtime, ZipEntry = "runtimes/win-x64/native/onnxruntime.dll", Sha256 = "4cb41e89b8bf30578e1dd95e9c40292d61974a4bfcd666409302c4f0c5aa8ce0", Size = 11569696 },
-            new Part { File = "encoder_model.onnx", Url = Model + "encoder_model.onnx", Sha256 = "87fd0bdf9507c4b73b5a40b94a66df492d562509457d2a5022750ecc91fecdee", Size = 35582624 },
-            new Part { File = "decoder_model.onnx", Url = Model + "decoder_model.onnx", Sha256 = "37b6153d89c896df73a580a2e90bee9ff208bcb5f0d1574859a82745bedf77dc", Size = 58584329 },
-            new Part { File = "tokenizer.json", Url = Model + "tokenizer.json", Sha256 = "b43475fe53cdb92de6fe7f9572cbb642abbbe4fb7fd1dac0f007200bfbc33b04", Size = 2422267 },
+            Dll("libomp.dll", "1e4222f195d84e7355109d778e751dfe3c085e42c947f7fe3d7853181329dd40", 856064),
+            Dll("ggml-base.dll", "55a3bdc7026782955925c1122b15944713fb1e7ad6ad49375a70e3b49a1aa994", 856064),
+            Dll("ggml.dll", "8bbd9e1aace9fffe35138aa467825da955ca5575a7d36f5a0364beb8f5b6cbce", 78848),
+            Dll("llama.dll", "19efcc134abc8f0736ae3675dc6fe5f9d4d2b6121616225ac01e903afb7229aa", 4300288),
+            Dll("ggml-cpu-alderlake.dll", "85117bea09d94be81c501c118996be610402e79b580d909074f86fa7840294ce", 1510912),
+            Dll("ggml-cpu-cannonlake.dll", "931152e64e50c88a9c00d8a6e8e1d28107adb61b976dc7bc75fc16030cf77a2a", 1746432),
+            Dll("ggml-cpu-cascadelake.dll", "fdd58e8c984b7033ed48ddaeebc68d03841cc55b9d2392b9a0cbcc043992685d", 1715712),
+            Dll("ggml-cpu-cooperlake.dll", "b3c7150313509de901b879a45ffff40b77595eda900ca485855b02b7f8f249e5", 1725440),
+            Dll("ggml-cpu-haswell.dll", "a7b8de8bca0d5d3f0116e2ff9995b789edba3dd7899c686252888f536f25dd8a", 1517568),
+            Dll("ggml-cpu-icelake.dll", "118cf25df7fe3ffbbbf8dcaf7f87fe8ad27e21d96d9034ebaab2d342f78ee31b", 1724416),
+            Dll("ggml-cpu-ivybridge.dll", "5d6d84ce5bb8bfc1a01831d9ab05382e7b290f9ad31b7c1faf79d14dac84f910", 1383936),
+            Dll("ggml-cpu-piledriver.dll", "4eb9ccae4d5942c1d7230c826e6016e4a814e4341e79ec7a852f48f5cdf9f15f", 1378816),
+            Dll("ggml-cpu-sandybridge.dll", "d05ed79ddd1a2eda4b54f1f54ec09efec02034ee2dee8dd12b7cbd2b37506e15", 1355264),
+            Dll("ggml-cpu-sapphirerapids.dll", "298d1c80e65a6eeff172b9007a6d278e31d1be357f86977879e0445ae140c2d2", 2003456),
+            Dll("ggml-cpu-skylakex.dll", "e55e56fab25c84f49599955588b63ee5a709c663020ec831c9ce1c5803cc6728", 1738240),
+            Dll("ggml-cpu-sse42.dll", "814740a0f8d032197ed4d25846fbc4172e7fe932f0de15594a179a13251313bf", 977408),
+            Dll("ggml-cpu-x64.dll", "bd2c530012f87e5e8adffba0d877b2719d1a81ae214ac93a2481c34ff16e4d8e", 970240),
+            Dll("ggml-cpu-zen4.dll", "e90068586d8e681d74eb5981677be3538368f37e04b792851898498e2f804d69", 1733632),
+            new Part { File = ModelFile, Url = Model + ModelFile, Sha256 = "c8edb1a725da61f06523865e785bc6844f6a8ba8cf6afe49f5861935b680219e", Size = 1285207680 },
         };
 
         internal static string Dir { get { return Path.Combine(Program.DataDir, "grammar"); } }
@@ -69,6 +90,7 @@ namespace Sharp
             {
                 ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2
                 Directory.CreateDirectory(Dir);
+                RemoveOthers();
                 long total = 0, done = 0;
                 foreach (var p in Parts) total += p.Size;
                 foreach (var p in Parts)
@@ -147,25 +169,17 @@ namespace Sharp
             }
         }
 
-        // One file out of a remote zip: read the directory at its end, then fetch and
-        // inflate just that file's bytes.
+        // One file out of a remote zip: read the directory at its end (once per zip), then
+        // fetch and inflate just that file's bytes.
         static Stream Entry(string url, string name)
         {
-            long size;
-            var head = (HttpWebRequest)WebRequest.Create(url);
-            head.Method = "HEAD";
-            head.UserAgent = "Sharp";
-            using (var res = (HttpWebResponse)head.GetResponse()) size = res.ContentLength;
-            if (size <= 22) throw new IOException("The runtime package is empty.");
-
-            long tailAt = Math.Max(0, size - 65558);
-            byte[] tail = Bytes(url, tailAt, size - 1);
-            int e = -1;
-            for (int i = tail.Length - 22; i >= 0; i--)
-                if (tail[i] == 0x50 && tail[i + 1] == 0x4b && tail[i + 2] == 5 && tail[i + 3] == 6) { e = i; break; }
-            if (e < 0) throw new IOException("The runtime package is not a zip.");
-            long dirSize = BitConverter.ToUInt32(tail, e + 12), dirAt = BitConverter.ToUInt32(tail, e + 16);
-            byte[] dir = dirAt >= tailAt ? Slice(tail, (int)(dirAt - tailAt), (int)dirSize) : Bytes(url, dirAt, dirAt + dirSize - 1);
+            byte[] dir;
+            lock (dirs) dirs.TryGetValue(url, out dir);
+            if (dir == null)
+            {
+                dir = ZipDirectory(url);
+                lock (dirs) dirs[url] = dir;
+            }
 
             for (int i = 0; i + 46 <= dir.Length && BitConverter.ToUInt32(dir, i) == 0x02014b50; )
             {
@@ -189,6 +203,27 @@ namespace Sharp
             throw new IOException("The runtime package has no " + Path.GetFileName(name) + ".");
         }
 
+        static readonly Dictionary<string, byte[]> dirs = new Dictionary<string, byte[]>();
+
+        static byte[] ZipDirectory(string url)
+        {
+            long size;
+            var head = (HttpWebRequest)WebRequest.Create(url);
+            head.Method = "HEAD";
+            head.UserAgent = "Sharp";
+            using (var res = (HttpWebResponse)head.GetResponse()) size = res.ContentLength;
+            if (size <= 22) throw new IOException("The runtime package is empty.");
+
+            long tailAt = Math.Max(0, size - 65558);
+            byte[] tail = Bytes(url, tailAt, size - 1);
+            int e = -1;
+            for (int i = tail.Length - 22; i >= 0; i--)
+                if (tail[i] == 0x50 && tail[i + 1] == 0x4b && tail[i + 2] == 5 && tail[i + 3] == 6) { e = i; break; }
+            if (e < 0) throw new IOException("The runtime package is not a zip.");
+            long dirSize = BitConverter.ToUInt32(tail, e + 12), dirAt = BitConverter.ToUInt32(tail, e + 16);
+            return dirAt >= tailAt ? Slice(tail, (int)(dirAt - tailAt), (int)dirSize) : Bytes(url, dirAt, dirAt + dirSize - 1);
+        }
+
         static byte[] Slice(byte[] b, int at, int n)
         {
             var r = new byte[n];
@@ -203,6 +238,15 @@ namespace Sharp
         }
 
         static void TryDelete(string f) { try { File.Delete(f); } catch { } }
+
+        // Files an older version of Sharp downloaded, such as the first ONNX model.
+        static void RemoveOthers()
+        {
+            var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in Parts) keep.Add(p.File);
+            foreach (var f in Directory.GetFiles(Dir))
+                if (!keep.Contains(Path.GetFileName(f))) TryDelete(f);
+        }
 
         // Download state, shared so it keeps going when Settings is closed.
         internal static int Percent = -1;     // -1 when not downloading
@@ -232,7 +276,7 @@ namespace Sharp
         /* ---------------- correcting ---------------- */
 
         static readonly object gate = new object();
-        static Engine engine;
+        static Llama engine;
         static bool broken;
 
         // The corrected sentence, or null when there is nothing to fix or it cannot be
@@ -245,8 +289,10 @@ namespace Sharp
                 if (broken || !Installed) return null;
                 try
                 {
-                    if (engine == null) engine = new Engine(Dir);
-                    string fixedText = engine.Correct(sentence);
+                    if (engine == null) engine = new Llama(Dir, ModelFile);
+                    lastUse = DateTime.UtcNow;
+                    string fixedText = Correct(engine, sentence);
+                    lastUse = DateTime.UtcNow;
                     return Accept(sentence, fixedText) ? fixedText : null;
                 }
                 catch { broken = true; Unload(); return null; }
@@ -266,7 +312,7 @@ namespace Sharp
         // Plain English prose only: a few words, no markup, links, code or numbers.
         static bool Worth(string s)
         {
-            if (s.Length < 8 || s.Length > 300) return false;
+            if (s.Length < 8 || s.Length > 400) return false;
             if (Skip.IsMatch(s)) return false;
             int words = 0, letters = 0, ascii = 0;
             foreach (char c in s)
@@ -277,14 +323,14 @@ namespace Sharp
             return words >= 2 && letters > 0 && ascii * 10 >= letters * 9;
         }
 
-        // A fix is kept only if it looks like a correction, not a rewrite.
+        // A fix is kept only if it looks like a correction, not a rewrite of the whole thing.
         static bool Accept(string before, string after)
         {
             if (string.IsNullOrEmpty(after)) return false;
             after = after.Trim();
             if (after == before.Trim()) return false;
             int d = Distance(before.Trim(), after);
-            return d <= Math.Max(4, before.Length / 4);
+            return d <= Math.Max(6, before.Length * 2 / 5);
         }
 
         static int Distance(string a, string b)
@@ -302,308 +348,26 @@ namespace Sharp
             return prev[b.Length];
         }
 
+
         /* ---------------- the model ---------------- */
 
-        // Encoder once, then the decoder greedily one token at a time. Sentences are
-        // short, so re-running the decoder without a cache is fast enough.
-        class Engine : IDisposable
+        // The prompt Sharp's model was trained with (model/llm/train_llm.py): keep them in step.
+        const string Prompt = "<|im_start|>system\nFix the English text. Reply with the corrected text only.<|im_end|>\n" +
+                              "<|im_start|>user\n{0}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
+
+        static string Correct(Llama llm, string text)
         {
-            const long Pad = 0, Eos = 1;
-            readonly Ort ort;
-            readonly IntPtr encoder, decoder;
-            readonly Tokenizer tok;
-
-            internal Engine(string dir)
-            {
-                ort = new Ort(Path.Combine(dir, "onnxruntime.dll"));
-                encoder = ort.Session(Path.Combine(dir, "encoder_model.onnx"));
-                decoder = ort.Session(Path.Combine(dir, "decoder_model.onnx"));
-                tok = new Tokenizer(File.ReadAllText(Path.Combine(dir, "tokenizer.json"), Encoding.UTF8));
-            }
-
-            internal string Correct(string sentence)
-            {
-                var ids = tok.Encode("gec: " + sentence);
-                if (ids == null) return null;
-                int n = ids.Length;
-                var mask = new long[n];
-                for (int i = 0; i < n; i++) mask[i] = 1;
-
-                using (var inIds = ort.Tensor(ids, 1, n))
-                using (var inMask = ort.Tensor(mask, 1, n))
-                using (var hidden = ort.Run(encoder, new[] { "input_ids", "attention_mask" }, new[] { inIds, inMask }, "last_hidden_state"))
-                {
-                    var outIds = new List<long> { Pad };
-                    int max = Math.Min(160, n * 3 / 2 + 8);
-                    while (outIds.Count < max)
-                    {
-                        var dec = outIds.ToArray();
-                        long next;
-                        using (var decIds = ort.Tensor(dec, 1, dec.Length))
-                        using (var logits = ort.Run(decoder, new[] { "encoder_attention_mask", "input_ids", "encoder_hidden_states" },
-                                                    new[] { inMask, decIds, hidden }, "logits"))
-                            next = logits.ArgMaxLast();
-                        if (next == Eos) break;
-                        outIds.Add(next);
-                    }
-                    if (outIds.Count >= max) return null;
-                    outIds.RemoveAt(0);
-                    return tok.Decode(outIds);
-                }
-            }
-
-            public void Dispose()
-            {
-                ort.ReleaseSession(decoder);
-                ort.ReleaseSession(encoder);
-                ort.Dispose();
-            }
+            string answer = llm.Complete(string.Format(Prompt, text), Math.Min(400, text.Length / 2 + 24));
+            return answer == null ? null : answer.Trim();
         }
 
-        /* ---------------- tokenizer ---------------- */
-
-        // SentencePiece unigram, read from the model's tokenizer.json: words get a "▁"
-        // prefix and each is split into the pieces with the best total score.
-        class Tokenizer
+        // The model takes about 1.5 GB of memory while loaded, so let it go after a few idle minutes.
+        static DateTime lastUse;
+        static readonly Timer idle = new Timer(delegate
         {
-            const char Space = '\u2581';
-            readonly Dictionary<string, int> ids = new Dictionary<string, int>();
-            readonly List<string> pieces = new List<string>();
-            readonly List<double> scores = new List<double>();
-            readonly int maxLen;
-
-            static readonly Regex Entry = new Regex(@"\[\s*""((?:\\.|[^""\\])*)""\s*,\s*(-?[0-9.eE+-]+)\s*\]", RegexOptions.Compiled);
-
-            internal Tokenizer(string json)
-            {
-                int v = json.IndexOf("\"vocab\"", json.IndexOf("\"model\"", StringComparison.Ordinal), StringComparison.Ordinal);
-                if (v < 0) throw new InvalidDataException("tokenizer.json has no vocab");
-                for (var m = Entry.Match(json, v); m.Success; m = m.NextMatch())
-                {
-                    string piece = Regex.Unescape(m.Groups[1].Value);
-                    if (!ids.ContainsKey(piece)) ids[piece] = pieces.Count;
-                    pieces.Add(piece);
-                    scores.Add(double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture));
-                    maxLen = Math.Max(maxLen, piece.Length);
-                }
-                if (pieces.Count < 1000) throw new InvalidDataException("tokenizer.json vocab is too small");
-            }
-
-            // Token ids ending in </s>, or null when a character is unknown to the model.
-            internal long[] Encode(string text)
-            {
-                text = Regex.Replace(text.Normalize(NormalizationForm.FormKC), @"\s+", " ").Trim();
-                var res = new List<long>();
-                foreach (string w in text.Split(' '))
-                {
-                    if (!Piece(Space + w, res)) return null;
-                }
-                res.Add(1);
-                return res.ToArray();
-            }
-
-            bool Piece(string w, List<long> res)
-            {
-                int n = w.Length;
-                var best = new double[n + 1];
-                var from = new int[n + 1];
-                var id = new int[n + 1];
-                for (int i = 1; i <= n; i++) best[i] = double.NegativeInfinity;
-                for (int end = 1; end <= n; end++)
-                    for (int len = 1; len <= Math.Min(maxLen, end); len++)
-                    {
-                        if (double.IsNegativeInfinity(best[end - len])) continue;
-                        int k;
-                        if (!ids.TryGetValue(w.Substring(end - len, len), out k)) continue;
-                        double s = best[end - len] + scores[k];
-                        if (s > best[end]) { best[end] = s; from[end] = end - len; id[end] = k; }
-                    }
-                if (double.IsNegativeInfinity(best[n])) return false;
-                var stack = new List<long>();
-                for (int i = n; i > 0; i = from[i]) stack.Add(id[i]);
-                stack.Reverse();
-                res.AddRange(stack);
-                return true;
-            }
-
-            internal string Decode(List<long> outIds)
-            {
-                var sb = new StringBuilder();
-                foreach (long i in outIds)
-                {
-                    if (i < 3 || i >= pieces.Count) continue;
-                    string p = pieces[(int)i];
-                    if (p.StartsWith("<extra_id_")) continue;
-                    sb.Append(p);
-                }
-                return sb.ToString().Replace(Space, ' ').Trim();
-            }
-        }
-
-        /* ---------------- ONNX Runtime, through its C API ---------------- */
-
-        // Just the handful of C API calls the model needs, read from the OrtApi
-        // function table. Slot numbers come from onnxruntime_c_api.h and never change
-        // between releases (new calls are only ever appended).
-        class Ort : IDisposable
-        {
-            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-            static extern IntPtr LoadLibrary(string path);
-            [DllImport("kernel32.dll")]
-            static extern IntPtr GetProcAddress(IntPtr module, string name);
-
-            const int ApiVersion = 20;
-            const int SlotGetErrorMessage = 2, SlotCreateEnv = 3, SlotCreateSession = 7, SlotRun = 9,
-                      SlotCreateSessionOptions = 10, SlotSetGraphOptimization = 23, SlotSetIntraOpThreads = 24,
-                      SlotCreateTensorWithData = 49, SlotGetTensorMutableData = 51, SlotGetDimensionsCount = 61,
-                      SlotGetDimensions = 62, SlotGetTensorTypeAndShape = 65, SlotCreateCpuMemoryInfo = 69,
-                      SlotReleaseEnv = 92, SlotReleaseStatus = 93, SlotReleaseMemoryInfo = 94, SlotReleaseSession = 95,
-                      SlotReleaseValue = 96, SlotReleaseTensorTypeAndShapeInfo = 99, SlotReleaseSessionOptions = 100;
-
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr GetApiBaseFn();
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr GetApiFn(uint version);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr ErrorMessageFn(IntPtr status);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr CreateEnvFn(int level, [MarshalAs(UnmanagedType.LPStr)] string id, out IntPtr env);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr CreateSessionFn(IntPtr env, [MarshalAs(UnmanagedType.LPWStr)] string path, IntPtr options, out IntPtr session);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr RunFn(IntPtr session, IntPtr runOptions, IntPtr[] inNames, IntPtr[] inputs, UIntPtr inCount, IntPtr[] outNames, UIntPtr outCount, IntPtr[] outputs);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr OutPtrFn(out IntPtr result);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr SetIntFn(IntPtr options, int value);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr CreateTensorFn(IntPtr info, IntPtr data, UIntPtr bytes, long[] shape, UIntPtr dims, int type, out IntPtr value);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr GetPtrFn(IntPtr value, out IntPtr result);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr GetCountFn(IntPtr info, out UIntPtr count);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr GetDimsFn(IntPtr info, long[] dims, UIntPtr count);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate IntPtr CpuInfoFn(int allocator, int memType, out IntPtr info);
-            [UnmanagedFunctionPointer(CallingConvention.StdCall)] delegate void ReleaseFn(IntPtr handle);
-
-            readonly IntPtr api, env, options, cpu;
-
-            internal Ort(string dll)
-            {
-                IntPtr lib = LoadLibrary(dll);
-                if (lib == IntPtr.Zero) throw new DllNotFoundException(dll);
-                var getBase = Fn<GetApiBaseFn>(GetProcAddress(lib, "OrtGetApiBase"));
-                var getApi = Fn<GetApiFn>(Marshal.ReadIntPtr(getBase()));
-                api = getApi(ApiVersion);
-                if (api == IntPtr.Zero) throw new NotSupportedException("ONNX Runtime is too old");
-                Check(Slot<CreateEnvFn>(SlotCreateEnv)(3, "sharp", out env));
-                Check(Slot<OutPtrFn>(SlotCreateSessionOptions)(out options));
-                Check(Slot<SetIntFn>(SlotSetIntraOpThreads)(options, Math.Max(1, Math.Min(4, Environment.ProcessorCount / 2))));
-                Check(Slot<SetIntFn>(SlotSetGraphOptimization)(options, 99));
-                Check(Slot<CpuInfoFn>(SlotCreateCpuMemoryInfo)(1, 0, out cpu));
-            }
-
-            static T Fn<T>(IntPtr p) where T : class { return (T)(object)Marshal.GetDelegateForFunctionPointer(p, typeof(T)); }
-            T Slot<T>(int slot) where T : class { return Fn<T>(Marshal.ReadIntPtr(api, slot * IntPtr.Size)); }
-
-            void Check(IntPtr status)
-            {
-                if (status == IntPtr.Zero) return;
-                string msg = Marshal.PtrToStringAnsi(Slot<ErrorMessageFn>(SlotGetErrorMessage)(status));
-                Slot<ReleaseFn>(SlotReleaseStatus)(status);
-                throw new InvalidOperationException("ONNX Runtime: " + msg);
-            }
-
-            internal IntPtr Session(string path)
-            {
-                IntPtr s;
-                Check(Slot<CreateSessionFn>(SlotCreateSession)(env, path, options, out s));
-                return s;
-            }
-
-            internal void ReleaseSession(IntPtr s) { if (s != IntPtr.Zero) Slot<ReleaseFn>(SlotReleaseSession)(s); }
-
-            internal Value Tensor(long[] data, params long[] shape)
-            {
-                var pin = GCHandle.Alloc(data, GCHandleType.Pinned);
-                IntPtr v;
-                try
-                {
-                    Check(Slot<CreateTensorFn>(SlotCreateTensorWithData)(cpu, pin.AddrOfPinnedObject(), (UIntPtr)(ulong)(data.Length * 8),
-                        shape, (UIntPtr)(ulong)shape.Length, 7, out v));
-                }
-                catch { pin.Free(); throw; }
-                return new Value(this, v, pin);
-            }
-
-            internal Value Run(IntPtr session, string[] inNames, Value[] inputs, string outName)
-            {
-                var names = new IntPtr[inNames.Length];
-                var outName8 = Utf8(outName);
-                try
-                {
-                    for (int i = 0; i < names.Length; i++) names[i] = Utf8(inNames[i]);
-                    var vals = new IntPtr[inputs.Length];
-                    for (int i = 0; i < vals.Length; i++) vals[i] = inputs[i].Handle;
-                    var outs = new IntPtr[1];
-                    Check(Slot<RunFn>(SlotRun)(session, IntPtr.Zero, names, vals, (UIntPtr)(ulong)vals.Length,
-                        new[] { outName8 }, (UIntPtr)1u, outs));
-                    return new Value(this, outs[0], default(GCHandle));
-                }
-                finally
-                {
-                    foreach (var p in names) if (p != IntPtr.Zero) Marshal.FreeHGlobal(p);
-                    Marshal.FreeHGlobal(outName8);
-                }
-            }
-
-            static IntPtr Utf8(string s)
-            {
-                var b = Encoding.UTF8.GetBytes(s + "\0");
-                var p = Marshal.AllocHGlobal(b.Length);
-                Marshal.Copy(b, 0, p, b.Length);
-                return p;
-            }
-
-            // Index of the largest value in the last row of a [1, t, vocab] float tensor.
-            internal long ArgMaxLast(IntPtr value)
-            {
-                IntPtr info, data;
-                Check(Slot<GetPtrFn>(SlotGetTensorTypeAndShape)(value, out info));
-                long[] dims;
-                try
-                {
-                    UIntPtr count;
-                    Check(Slot<GetCountFn>(SlotGetDimensionsCount)(info, out count));
-                    dims = new long[(int)count];
-                    Check(Slot<GetDimsFn>(SlotGetDimensions)(info, dims, count));
-                }
-                finally { Slot<ReleaseFn>(SlotReleaseTensorTypeAndShapeInfo)(info); }
-                if (dims.Length != 3) throw new InvalidDataException("unexpected logits shape");
-                Check(Slot<GetPtrFn>(SlotGetTensorMutableData)(value, out data));
-                int vocab = (int)dims[2];
-                var row = new float[vocab];
-                Marshal.Copy(IntPtr.Add(data, (int)((dims[1] - 1) * vocab * 4)), row, 0, vocab);
-                int best = 0;
-                for (int i = 1; i < vocab; i++) if (row[i] > row[best]) best = i;
-                return best;
-            }
-
-            internal void ReleaseValue(IntPtr v) { if (v != IntPtr.Zero) Slot<ReleaseFn>(SlotReleaseValue)(v); }
-
-            public void Dispose()
-            {
-                Slot<ReleaseFn>(SlotReleaseMemoryInfo)(cpu);
-                Slot<ReleaseFn>(SlotReleaseSessionOptions)(options);
-                Slot<ReleaseFn>(SlotReleaseEnv)(env);
-            }
-        }
-
-        // An OrtValue, plus the pinned array behind it when it wraps managed memory.
-        class Value : IDisposable
-        {
-            readonly Ort ort;
-            internal readonly IntPtr Handle;
-            GCHandle pin;
-
-            internal Value(Ort ort, IntPtr handle, GCHandle pin) { this.ort = ort; Handle = handle; this.pin = pin; }
-
-            internal long ArgMaxLast() { return ort.ArgMaxLast(Handle); }
-
-            public void Dispose()
-            {
-                ort.ReleaseValue(Handle);
-                if (pin.IsAllocated) pin.Free();
-            }
-        }
+            if (engine != null && DateTime.UtcNow - lastUse > TimeSpan.FromMinutes(5) && Monitor.TryEnter(gate))
+                try { if (DateTime.UtcNow - lastUse > TimeSpan.FromMinutes(5)) Unload(); }
+                finally { Monitor.Exit(gate); }
+        }, null, 60000, 60000);
     }
 }
