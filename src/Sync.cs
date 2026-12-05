@@ -13,6 +13,11 @@ namespace Sharp
     {
         const string GitExe = @"C:\Program Files\Git\cmd\git.exe";
         const string GhExe = @"C:\Program Files\GitHub CLI\gh.exe";
+        const string BackupReadme =
+            "# Sharp Notes Backup\n\n" +
+            "Your notes are saved as plain Markdown in [notes/](notes/). " +
+            "Open a note here on GitHub, or choose **Code > Download ZIP** " +
+            "to keep a local copy. You don't need Sharp to read them.\n";
 
         internal class Out
         {
@@ -206,10 +211,9 @@ namespace Sharp
             }
             catch (Exception ex) { return Fail("Cannot copy notes: " + ex.Message); }
 
-            WriteIfMissing(Path.Combine(root, "README.md"), "# Notes\n");
             WriteIfMissing(Path.Combine(root, ".gitignore"), "Thumbs.db\ndesktop.ini\n.DS_Store\n*~\n");
 
-            step("Preparing repository\u2026");
+            step("Getting the backup ready\u2026");
             if (!Directory.Exists(Path.Combine(root, ".git")))
             {
                 var init = Run(g.GitPath, root, 60000, "init", "-b", "main");
@@ -235,7 +239,7 @@ namespace Sharp
             }
             if (!hasOrigin)
             {
-                step("Creating repository\u2026");
+                step("Creating your GitHub backup\u2026");
                 var create = Run(g.GhPath, root, 120000, "repo", "create", repo,
                     priv ? "--private" : "--public", "--source=" + root, "--remote=origin");
                 if (create.Exit != 0)
@@ -254,18 +258,22 @@ namespace Sharp
             if (vis.Exit != 0) return Fail(Fmt("Verify repository visibility", vis));
             string want = priv ? "PRIVATE" : "PUBLIC";
             if (!string.Equals(vis.Text.Trim(), want, StringComparison.OrdinalIgnoreCase))
-                return Fail("Repository visibility does not match the selected setting. Nothing was pushed.");
+                return Fail("Your Private setting does not match GitHub. No notes were sent.");
 
-            step("Fetching\u2026");
+            step("Checking the backup on GitHub\u2026");
             var fetch = Run(g.GitPath, root, 120000, "fetch", "origin");
             if (fetch.Exit != 0) return Fail(Fmt("git fetch", fetch));
             var tip = Run(g.GitPath, root, 20000, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main");
             string remoteTip = tip.Exit == 0 ? tip.Text.Trim() : "";
             if (remoteTip.Length > 0 &&
                 Run(g.GitPath, root, 20000, "merge-base", "--is-ancestor", remoteTip, "HEAD").Exit != 0)
-                return Fail("Repository changed elsewhere or already contains notes. Nothing was overwritten.");
+                return Fail("This GitHub backup already has changes Sharp does not have. No notes were overwritten.");
 
-            step("Staging\u2026");
+            // Add a guide on the first backup only; leave later README edits alone.
+            if (remoteTip.Length == 0)
+                WriteIfMissing(Path.Combine(root, "README.md"), BackupReadme);
+
+            step("Getting notes ready to upload\u2026");
             var add = Run(g.GitPath, root, 120000, "add", "-A");
             if (add.Exit != 0) return Fail(Fmt("git add", add));
 
@@ -273,20 +281,20 @@ namespace Sharp
             bool changed = st.Exit == 0 && st.Text.Trim().Length > 0;
             if (changed)
             {
-                step("Committing\u2026");
+                step("Saving changes for the backup\u2026");
                 var commit = Run(g.GitPath, root, 60000, "commit", "-m",
                     "notes: sync " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
                 if (commit.Exit != 0) return Fail(Fmt("git commit", commit));
             }
 
-            step("Pushing\u2026");
+            step("Sending notes to GitHub\u2026");
             var push = Run(g.GitPath, root, 120000, "push", "-u", "origin", "main");
             if (push.Exit != 0) return Fail(Fmt("git push", push));
 
             var ok = new Result();
             ok.Ok = true;
             ok.Url = "https://github.com/" + g.Login + "/" + repo;
-            ok.Message = "Pushed " + count + (count == 1 ? " note" : " notes");
+            ok.Message = "Backed up " + count + (count == 1 ? " note" : " notes");
             if (!changed) ok.Message = "Already up to date";
             return ok;
         }

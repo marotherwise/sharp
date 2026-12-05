@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -251,7 +251,7 @@ namespace Sharp
             Controls.Add(go);
 
             welcome = new FlatButton();
-            welcome.Text = "Welcome note";
+            welcome.Text = "How to use Sharp";
             welcome.Link = true;
             welcome.Act = delegate { if (OpenWelcome != null) OpenWelcome(); };
             Controls.Add(welcome);
@@ -285,8 +285,8 @@ namespace Sharp
         {
             if (Grammar.Percent >= 0) return "Downloading\u2026 " + Grammar.Percent + "%";
             if (Grammar.Error.Length > 0 && !Grammar.Installed) return Grammar.Error;
-            if (!Grammar.Installed) return "English. Runs on your PC, " + (Grammar.DownloadMb * 1048576.0 / 1e9).ToString("0.0") + " GB download.";
-            return gram.Checked ? "Tab takes a fix. Nothing leaves your PC." : "Off. The model stays downloaded.";
+            if (!Grammar.Installed) return "English only. Works on your PC. " + (Grammar.DownloadMb * 1048576.0 / 1e9).ToString("0.0") + " GB download.";
+            return gram.Checked ? "Press Tab to accept a fix. Works offline." : "Off. No need to download it again.";
         }
 
         int S(int v) { return (int)Math.Round(v * DeviceDpi / 96f); }
@@ -402,9 +402,9 @@ namespace Sharp
         {
             string t = name.Text.Trim();
             hint = "";
-            if (!NameValid()) hint = "Letters, digits, . _ - only (max 64)";
+            if (!NameValid()) hint = "Use letters, numbers, dots, underscores or dashes.";
             else if (gh != null && gh.Login != null && t.Equals(gh.Login, StringComparison.OrdinalIgnoreCase))
-                hint = "Pick a name other than your username";
+                hint = "Use a different name from your GitHub username.";
             if (t.Length > 0 && hint.Length == 0) { Program.RepoName = t; Save(); }
             UpdateEnabled();
             Invalidate();
@@ -519,10 +519,10 @@ namespace Sharp
             TextRenderer.DrawText(g, Program.FontSize + " px", Body,
                 new Rectangle(smaller.Right, sz.Y, larger.Left - smaller.Right, sz.Height), Theme.Text,
                 vc | TextFormatFlags.HorizontalCenter);
-            Option(g, "Styled text", fmt.Checked ? "Bold and big headings. Ctrl+/ to switch." : "Showing raw markdown. Ctrl+/ to switch.", RFmt);
-            Option(g, "Copy with style", copy.Checked ? "Other apps get bold and headings too." : "Other apps get plain text.", RCopy);
-            Option(g, "Keep running", quick.Checked ? "Stays in the tray. Ctrl+Alt+N opens it." : "Closing the window quits Sharp.", RQuick);
-            Option(g, "Fix grammar", GrammarNote(), RGram, dropGram.Visible ? 140 : 90);
+            Option(g, "Show formatting", fmt.Checked ? "Use Ctrl+/ to switch to plain text." : "Show plain text. Press Ctrl+/ to switch.", RFmt);
+            Option(g, "Keep formatting when copying", copy.Checked ? "Keep bold text when you paste." : "Paste as plain text in other apps.", RCopy);
+            Option(g, "Keep running", quick.Checked ? "Press Ctrl+Alt+N to reopen Sharp." : "Close the window to quit Sharp.", RQuick);
+            Option(g, "Fix spelling and grammar", GrammarNote(), RGram, dropGram.Visible ? 140 : 90);
 
             using (var pen = new Pen(Theme.Hairline))
                 g.DrawLine(pen, pad, S(Split), right, S(Split));
@@ -532,7 +532,7 @@ namespace Sharp
             TextRenderer.DrawText(g, statusText, Small, new Rectangle(pad + S(80), S(HGit), right - pad - S(80), S(18)),
                 statusColor == Theme.Text ? Theme.Faint : statusColor, vc | TextFormatFlags.Right | TextFormatFlags.EndEllipsis);
 
-            Label(g, "Repository", RRepo);
+            Label(g, "Backup name", RRepo);
             var f = InputRect;
             using (var pen = new Pen(name.Focused ? Theme.BtnBorderHot : Theme.Hairline))
                 g.DrawLine(pen, f.X, f.Bottom, f.Right, f.Bottom);

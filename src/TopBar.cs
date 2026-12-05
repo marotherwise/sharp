@@ -17,7 +17,7 @@ namespace Sharp
         static readonly string[] Hints =
         {
             "Insert image",
-            "Settings, text size, export"
+            "Settings and save options"
         };
         readonly Rectangle[] rects = new Rectangle[2];
         Rectangle listRect;

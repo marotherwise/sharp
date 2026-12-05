@@ -1,40 +1,32 @@
-# Hi, this is Sharp
+# Welcome to Sharp
 
-A tiny notes app that opens fast and stays out of your way. Your notes are plain markdown files on your own PC. No account, no cloud, no waiting.
+You don't need a whole workspace to write down a thought.
 
-Just start typing. Everything saves by itself.
+Start typing. Sharp saves your notes on your PC as Markdown files. You do not need a Sharp account.
 
-## Write
-- **Ctrl+B** bold, **Ctrl+I** italic, **Ctrl+E** `code`
-- **Ctrl+H** heading, **Ctrl+Shift+L** list, **Ctrl+Enter** checkbox
-- Select some text and a small toolbar shows up
-- Drop or paste a picture right into a note, then drag its corner to resize it
+## Write a note
 
-> Markdown works as you type: `#` for a heading, `-` for a list, `>` for a quote.
+- Select text to show the formatting toolbar.
+- Press **Ctrl+B** for bold, **Ctrl+I** for italic, or **Ctrl+H** for a heading.
+- Press **Ctrl+Enter** to add a checkbox. Click it when the task is done.
+- Paste or drop in a photo. Drag a corner to change its size.
+- In a Markdown table, press **Tab** to line up the columns.
 
-## Get around
-- **Ctrl+N** new note
-- **Ctrl+P** search all your notes
-- **Ctrl+F** find in this note
-- **Ctrl+/** switch between styled text and raw markdown
-- **Ctrl+Alt+N** open Sharp from anywhere, even when it's closed to the tray
-- **Ctrl+S** save a copy as a file
+## Find and save your notes
 
-## Little things
-| Try this                         | What happens                    |
-| -------------------------------- | ------------------------------- |
-| Type a table row and press Tab   | the columns line up             |
-| Hover a note in the sidebar      | pin it to the top               |
-| Settings, then Back up to GitHub | your notes go to a private repo |
-| Settings, then Fix grammar       | Tab fixes your typos and grammar |
+- **Ctrl+N** starts a new note.
+- **Ctrl+P** searches all your notes. Pin a note to keep it near the top.
+- **Ctrl+F** finds text in the current note.
+- **Ctrl+/** switches between formatted text and plain text.
+- **Ctrl+S** saves a copy as a file.
+- **Ctrl+Alt+N** opens Sharp when it is running in the tray.
 
-- [x] Open Sharp
-- [ ] Write your first note
-- [ ] Delete this one when you're done (it's okay, really)
+## Optional settings
 
-## Say hi
-Sharp is free and made by **n0tmar**. If it makes your day a little easier, a star on GitHub means a lot ==and keeps it going==.
+- **Fix spelling and grammar:** The English AI runs on your PC. Press **Tab** to use a suggestion.
+- **Back up to GitHub:** Name your backup and check that **Private** is on. Choose **Push to GitHub** when you want to send a copy. Then open the **notes** folder on GitHub to check that your notes are there.
+
+Sharp is free and made by **n0tmar**.
 
 https://github.com/n0tmar/sharp
 
-Happy writing!

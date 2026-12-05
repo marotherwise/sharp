@@ -30,7 +30,7 @@ namespace Sharp
             // Ctrl+Alt+N, no auto-repeat.
             hotOn = RegisterHotKey(Handle, HotId, 0x0002 | 0x0001 | 0x4000, (uint)Keys.N);
             if (!hotOn)
-                BeginInvoke(new Action(delegate { Notify("Ctrl+Alt+N is taken by another app, so quick open is off."); }));
+                BeginInvoke(new Action(delegate { Notify("Another app uses Ctrl+Alt+N. Open Sharp from the tray instead."); }));
         }
 
         void UnregisterQuickKey()
