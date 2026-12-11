@@ -28,5 +28,5 @@ Start typing. Sharp saves your notes on your PC as Markdown files. You do not ne
 
 Sharp is free and made by **n0tmar**.
 
-https://github.com/n0tmar/sharp
+https://github.com/marotherwise/sharp
 
