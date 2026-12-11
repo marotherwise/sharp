@@ -24,7 +24,7 @@ namespace Sharp
         }
 
         // Sharp's own model, trained with the scripts in model/llm. Every file is checked by SHA-256.
-        const string Model = "https://github.com/n0tmar/sharp/releases/download/model-v3/";
+        const string Model = "https://github.com/marotherwise/sharp/releases/download/model-v3/";
         const string ModelFile = "sharp-fixer-2b-v3.gguf";
         // llama.cpp's own Windows build. Only the DLLs Sharp needs are read out of the zip,
         // with HTTP range requests. ggml picks the ggml-cpu build that suits the processor.
