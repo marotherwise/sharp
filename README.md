@@ -31,7 +31,7 @@ Big apps are great for big projects. Most notes are small: a list, an idea, a li
 
 ## Get it
 
-Download `Sharp.exe` from [Releases](https://github.com/n0tmar/sharp/releases) and run it. That's it.
+Download `Sharp.exe` from [Releases](https://github.com/marotherwise/sharp/releases) and run it. That's it.
 
 Or build it yourself. Sharp only needs the C# compiler that already ships with Windows (.NET Framework 4.x), so there's nothing to install:
 
@@ -91,9 +91,9 @@ build.cmd  builds Sharp.exe
 
 ## Say hi
 
-Sharp is made by [n0tmar](https://github.com/n0tmar). If it makes your day a little easier, a ⭐ on this repo means a lot.
+Sharp is made by [marotherwise](https://github.com/marotherwise). If it makes your day a little easier, a ⭐ on this repo means a lot.
 
-Found a bug or have an idea? [Open an issue](https://github.com/n0tmar/sharp/issues).
+Found a bug or have an idea? [Open an issue](https://github.com/marotherwise/sharp/issues).
 
 ## License
 
