@@ -12,7 +12,7 @@
 https://github.com/user-attachments/assets/a5d9a6f9-250b-4b22-874c-292fa55065e4
 
 <p align="center">
-  <a href="https://github.com/sponsors/marotherwise"><img src="docs/sharp-sponsor.webp" width="730" alt="Sponsor Sharp on GitHub"></a>
+  <a href="https://github.com/sponsors/marotherwise"><img src="docs/sharp-sponsor.png" width="730" alt="Sponsor Sharp on GitHub"></a>
 </p>
 
 ## Why
