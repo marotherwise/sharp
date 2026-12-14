@@ -11,6 +11,10 @@
 
 https://github.com/user-attachments/assets/a5d9a6f9-250b-4b22-874c-292fa55065e4
 
+<p align="center">
+  <a href="https://github.com/sponsors/marotherwise"><img src="docs/sharp-sponsor.webp" width="730" alt="Sponsor Sharp on GitHub"></a>
+</p>
+
 ## Why
 
 Big apps are great for big projects. Most notes are small: a list, an idea, a link you'll need tomorrow. Sharp is for those. It's a single 200 KB program, it starts instantly, and every note is a plain `.md` file on your own PC that any editor can open.
