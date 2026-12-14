@@ -9,9 +9,7 @@
   A tiny markdown notes app for Windows. Opens in a blink, saves as you type.
 </p>
 
-<p align="center">
-  <img src="docs/screenshot.png" width="820" alt="Sharp with the sidebar open">
-</p>
+https://github.com/user-attachments/assets/a5d9a6f9-250b-4b22-874c-292fa55065e4
 
 ## Why
 
