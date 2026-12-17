@@ -158,7 +158,7 @@ namespace Sharp
             if (id == "b") Toggle(1);
             else if (id == "i") Toggle(2);
             else if (id == "s") Toggle(4);
-            else if (id == "c") Toggle(8);
+            else if (id == "c") ToggleCode();
             else if (id == "m") Toggle(32);
             else if (id == "h") ApplyBlock("h");
             else if (id == "l") ApplyBlock("l");
@@ -243,6 +243,7 @@ namespace Sharp
                 if (k == Keys.F || k == Keys.P) { OpenDrawer(); drawer.FocusSearch(); return true; }
                 if (k == Keys.OemQuestion) { SetFormatting(!Program.Formatting); return true; }
                 if (ed.Focused && !shift && (k == Keys.C || k == Keys.Insert)) { CopySelection(false); return true; }
+                if (ed.Focused && shift && k == Keys.C && CopyCodeBlock()) return true;
                 if (ed.Focused && !shift && k == Keys.X) { CopySelection(true); return true; }
                 if (!loadedReadable && k != Keys.N && k != Keys.PageUp && k != Keys.PageDown)
                     return base.ProcessCmdKey(ref msg, keyData);
@@ -253,7 +254,7 @@ namespace Sharp
                 if (k == Keys.V) { PasteSmart(); return true; }
                 if (k == Keys.B) { Toggle(1); return true; }
                 if (k == Keys.I) { Toggle(2); return true; }
-                if (k == Keys.E) { Toggle(8); return true; }
+                if (k == Keys.E) { ToggleCode(); return true; }
                 if (k == Keys.H && shift) { Toggle(32); return true; }
                 if (k == Keys.H) { ApplyBlock("h"); return true; }
                 if (k == Keys.X && shift) { Toggle(4); return true; }

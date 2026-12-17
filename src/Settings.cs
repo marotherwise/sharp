@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -13,6 +13,7 @@ namespace Sharp
         internal Action Act;
         internal bool Primary;
         internal bool Link;
+        internal GraphicsPath Icon;   // drawn instead of text, in a 16 by 16 box
         bool hot;
 
         public FlatButton()
@@ -46,6 +47,17 @@ namespace Sharp
             var g = e.Graphics;
             using (var b = new SolidBrush(BackColor)) g.FillRectangle(b, ClientRectangle);
             var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            if (Icon != null)
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float k = Math.Min(Width, Height) / 16f;
+                var st = g.Save();
+                g.TranslateTransform((Width - 16 * k) / 2, (Height - 16 * k) / 2);
+                g.ScaleTransform(k, k);
+                using (var b = new SolidBrush(hot ? Theme.Text : Theme.Faint)) g.FillPath(b, Icon);
+                g.Restore(st);
+                return;
+            }
             if (Link)
             {
                 var lc = !Enabled ? Theme.Faint : (hot ? Theme.Accent : Theme.Muted);
@@ -139,7 +151,7 @@ namespace Sharp
 
         TextBox name;
         Check priv;
-        FlatButton go, link, welcome;
+        FlatButton go, link, welcome, repo;
         string statusText = "Checking\u2026";
         Color statusColor = Theme.Faint;
         string hint = "";
@@ -256,6 +268,13 @@ namespace Sharp
             welcome.Act = delegate { if (OpenWelcome != null) OpenWelcome(); };
             Controls.Add(welcome);
 
+            repo = new FlatButton();
+            repo.Icon = Svg.Path(Svg.GitHub);
+            repo.AccessibleName = "Sharp on GitHub";
+            new ToolTip().SetToolTip(repo, "Sharp on GitHub");
+            repo.Act = delegate { try { Process.Start(new ProcessStartInfo(Program.Repo) { UseShellExecute = true }); } catch { } };
+            Controls.Add(repo);
+
             link = new FlatButton();
             link.Visible = false;
             link.Link = true;
@@ -286,7 +305,7 @@ namespace Sharp
             if (Grammar.Percent >= 0) return "Downloading\u2026 " + Grammar.Percent + "%";
             if (Grammar.Error.Length > 0 && !Grammar.Installed) return Grammar.Error;
             if (!Grammar.Installed) return "English only. Works on your PC. " + (Grammar.DownloadMb * 1048576.0 / 1e9).ToString("0.0") + " GB download.";
-            return gram.Checked ? "Press Tab to accept a fix. Works offline." : "Off. No need to download it again.";
+            return gram.Checked ? "Fixes each sentence as you type. Works offline." : "Off. No need to download it again.";
         }
 
         int S(int v) { return (int)Math.Round(v * DeviceDpi / 96f); }
@@ -341,6 +360,7 @@ namespace Sharp
             dropGram.Bounds = new Rectangle(gr.X - S(14) - dropGram.TextWidth, gr.Y, dropGram.TextWidth, gr.Height);
 
             welcome.Bounds = new Rectangle(S(Pad), S(RFoot) + S(8), welcome.TextWidth, S(24));
+            repo.Bounds = new Rectangle(right - S(18), S(RFoot) + S(11), S(18), S(18));
 
             int gw = Math.Max(S(132), go.TextWidth + S(36));
             go.Bounds = new Rectangle(right - gw, S(RGo), gw, S(32));
@@ -356,10 +376,12 @@ namespace Sharp
         {
             base.OnHandleCreated(e);
             Theme.DarkCaption(Handle);
+            Theme.Cloak(Handle, true);   // shown once it has painted, in OnShown
         }
 
         void OnShown(object sender, EventArgs e)
         {
+            Theme.Reveal(this);
             Task.Factory.StartNew(delegate { return Sync.Probe(); })
                 .ContinueWith(delegate(Task<Sync.Gh> t)
                 {
@@ -545,7 +567,7 @@ namespace Sharp
 
             using (var pen = new Pen(Theme.Hairline))
                 g.DrawLine(pen, pad, S(RFoot), right, S(RFoot));
-            TextRenderer.DrawText(g, "Sharp, made by n0tmar", Small, new Rectangle(pad, S(RFoot) + S(8), right - pad, S(24)),
+            TextRenderer.DrawText(g, "Sharp " + Program.Version, Small, new Rectangle(pad, S(RFoot) + S(8), right - pad - S(30), S(24)),
                 Theme.Faint, vc | TextFormatFlags.Right);
 
             string msg = error.Length > 0 ? error : progress;

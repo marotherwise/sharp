@@ -10,8 +10,9 @@ namespace Sharp
     {
         DarkEditor ed;
         FindBar find;
-        readonly List<int> hits = new List<int>();
-        int hitLen, hitCur = -1;
+        readonly List<int> hits = new List<int>();      // match starts
+        readonly List<int> hitEnds = new List<int>();   // and ends: Arabic matches vary in length
+        int hitCur = -1;
         bool raw;                    // the open note is shown as raw markdown
         NotifyIcon tray;
         bool quitting, hotOn;
@@ -48,6 +49,10 @@ namespace Sharp
 
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
+
+        // No white flash when the window appears: see Theme.Cloak.
+        void Cloak(bool on) { Theme.Cloak(Handle, on); }
+        void Uncloak() { Theme.Reveal(this); }
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
         static extern int SetWindowTheme(IntPtr hwnd, string sub, string id);
         [DllImport("user32.dll")]
@@ -162,15 +167,19 @@ namespace Sharp
             {
                 if (!loadedReadable) return;
                 bool done = false;
-                if (e.KeyCode == Keys.Enter && e.Modifiers == Keys.None) { GrammarOnEnter(ed.SelectionStart); done = TableEnter() || ContinueBlock(); }
-                else if (e.KeyCode == Keys.Tab && e.Modifiers == Keys.None) done = TabFix() || TableTab(false);
-                else if (e.KeyCode == Keys.Tab && e.Modifiers == Keys.Shift) done = TableTab(true);
-                else if (e.KeyCode == Keys.Escape && e.Modifiers == Keys.None) done = EscFix();
+                if (e.KeyCode == Keys.Enter && e.Modifiers == Keys.None) { GrammarOnEnter(ed.SelectionStart); done = TableEnter() || CodeEnter() || ContinueBlock(); }
+                else if (e.KeyCode == Keys.Tab && e.Modifiers == Keys.None) done = TableTab(false) || CodeTab(false);
+                else if (e.KeyCode == Keys.Tab && e.Modifiers == Keys.Shift) done = TableTab(true) || CodeTab(true);
                 if (done)
                 {
                     e.Handled = true;
                     e.SuppressKeyPress = true;
                 }
+            };
+            ed.KeyPress += delegate(object o, KeyPressEventArgs e)
+            {
+                if (loadedReadable && (e.KeyChar == '}' || e.KeyChar == ']' || e.KeyChar == ')') && CodeCloser(e.KeyChar))
+                    e.Handled = true;
             };
             ed.KeyUp += delegate { UpdatePopover(); };
             ed.KeyPress += delegate { HidePopover(); };
@@ -183,7 +192,6 @@ namespace Sharp
             ed.FindRuns = FindRunsList;
             HookGrammar();
             ed.VScroll += delegate { sb.Sync(); };
-            ed.ContentsResized += delegate { sb.Sync(); };
             ed.TextChanged += delegate { sb.Sync(); };
             ed.SizeChanged += delegate { sb.Sync(); };
             // Chrome steps back while typing and returns as soon as the mouse moves.
@@ -226,6 +234,9 @@ namespace Sharp
         {
             base.OnHandleCreated(e);
             Theme.DarkCaption(Handle);
+            // Hide the window from the screen until it has painted once (see OnShown):
+            // otherwise the toolbar and editor show white for a moment on start.
+            Cloak(true);
             if (Program.Background) RegisterQuickKey();
         }
 

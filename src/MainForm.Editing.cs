@@ -108,8 +108,9 @@ namespace Sharp
                 styles.Clear();
                 styles.AddRange(next);
                 lastText = ed.Text;
+                NoteEdit(v, lastText, from, to - from, text.Length);
                 EnsureStyles();
-                imgPos = ScanMarks();
+                imgPos = ScanMarks(lastText);
             }
             finally
             {
@@ -118,8 +119,10 @@ namespace Sharp
             }
             if (select) ed.Select(from, text.Length);
             else ed.Select(from + text.Length, 0);
-            StyleRange(from, text.Length);
-            ApplyPara();
+            StyleRange(from, text.Length, lastText);
+            RestyleFenceShift(v, from, to, text.Length);
+            // Spacing only for the paragraphs the new text sits in, not the whole note.
+            ApplyPara(from, text.Length, lastText);
             Thaw();
             ed.Focus();
             saveTimer.Stop();
@@ -127,7 +130,30 @@ namespace Sharp
             if (select) UpdatePopover();
         }
 
-        static readonly Regex ContinueRe = new Regex(@"^([ \t]*)([-*+][ \t]+\[[ xX]\][ \t]+|[-*+][ \t]+|(\d{1,9})([.)])[ \t]+|>[ \t]?)", RegexOptions.Compiled);
+        // A ``` that opens or closes a block changes lines after the text that brought it:
+        // those now in or out of a block where they were not before are restyled.
+        void RestyleFenceShift(string before, int from, int to, int ins)
+        {
+            string t = lastText;
+            fences = CountFences(t);
+            if (!HasFence(t) && !HasFence(before)) return;
+            bool[] was = Md.FenceMask(before), now = FenceFor(t);
+            int shift = ins - (to - from), a = -1, b = -1;
+            for (int i = Math.Max(0, from + ins); i < t.Length && i < now.Length; i++)
+            {
+                int o = i - shift;
+                if (o < 0 || o >= was.Length) break;
+                if (was[o] != now[i]) { if (a < 0) a = i; b = i; }
+            }
+            if (a >= 0) StyleRange(a, b - a + 1, t);
+        }
+
+        static bool HasFence(string t)
+        {
+            return t.IndexOf("```", StringComparison.Ordinal) >= 0 || t.IndexOf("~~~", StringComparison.Ordinal) >= 0;
+        }
+
+        static readonly Regex ContinueRe =new Regex(@"^([ \t]*)([-*+][ \t]+\[[ xX]\][ \t]+|[-*+][ \t]+|(\d{1,9})([.)])[ \t]+|>[ \t]?)", RegexOptions.Compiled);
 
         // Enter inside a list, task list or quote starts the next item; Enter on an empty
         // item ends the list. Returns true when the key was handled.
@@ -153,9 +179,10 @@ namespace Sharp
             string next;
             if (m.Groups[3].Success)
             {
-                long n;
-                long.TryParse(m.Groups[3].Value, out n);
-                next = (n + 1) + m.Groups[4].Value + " ";
+                // ١. is followed by ٢. : the next number keeps the digits the list uses.
+                string d = m.Groups[3].Value;
+                long n = Math.Max(0, Bidi.Number(d));
+                next = Bidi.Digits(n + 1, d[0]) + m.Groups[4].Value + " ";
             }
             else if (mk.IndexOf('[') >= 0) next = mk[0] + " [ ] ";
             else next = mk;
@@ -246,7 +273,7 @@ namespace Sharp
         void ApplyAllStyles()
         {
             EnsureStyles();
-            Freeze();
+            Freeze(true);
             try { StyleRange(0, styles.Count); ApplyPara(); }
             finally { Thaw(); }
             fences = CountFences(lastText);

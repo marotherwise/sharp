@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -34,21 +34,45 @@ namespace Sharp
             cp.n_ctx = 1024;
             cp.n_batch = 1024;
             cp.n_threads = threads;
-            cp.n_threads_batch = threads;
+            cp.n_threads_batch = Math.Max(1, Math.Min(16, Environment.ProcessorCount));   // reading the prompt gains from every core
             ctx = Native.init_from_model(model, cp);
             if (ctx == IntPtr.Zero) throw new InvalidDataException("The grammar model could not start.");
             vocab = Native.model_get_vocab(model);
             nVocab = Native.vocab_n_tokens(vocab);
         }
 
-        // Greedy decoding of the model's answer to prompt, at most maxTokens long.
-        // Null when the answer doesn't fit: better no fix than half of one.
-        internal string Complete(string prompt, int maxTokens)
-        {
-            int[] input = Tokenize(prompt);
-            if (input.Length + maxTokens > 1000) return null;
-            Native.memory_clear(Native.get_memory(ctx), 1);
+        // The model's memory right after the part of the prompt that never changes, so each
+        // call reads only its own text. A copy of the state, not a cut of the memory: the
+        // model has recurrent layers, which cannot be rolled back to a position.
+        string fixedPart;
+        byte[] fixedState;
+        int fixedTokens;
 
+        // Greedy decoding of the model's answer to fixedPrefix + prompt, at most maxTokens long.
+        // Null when the answer doesn't fit: better no fix than half of one.
+        internal string Complete(string fixedPrefix, string prompt, int maxTokens)
+        {
+            IntPtr mem = Native.get_memory(ctx);
+            if (fixedPart != fixedPrefix)
+            {
+                fixedState = null;
+                Native.memory_clear(mem, 1);
+                int[] head = Tokenize(fixedPrefix);
+                Decode(head, head.Length);
+                var size = Native.state_seq_get_size(ctx, 0);
+                var buf = new byte[(long)size];
+                if ((ulong)Native.state_seq_get_data(ctx, buf, size, 0) == (ulong)size) fixedState = buf;
+                fixedPart = fixedState != null ? fixedPrefix : null;   // not saved: read it again next time
+                fixedTokens = head.Length;
+            }
+            else
+            {
+                Native.memory_clear(mem, 1);
+                if (Native.state_seq_set_data(ctx, fixedState, (UIntPtr)fixedState.Length, 0) == UIntPtr.Zero)
+                    throw new InvalidDataException("The model state could not be restored.");
+            }
+            int[] input = Tokenize(prompt);
+            if (fixedTokens + input.Length + maxTokens > 1000) return null;
             Decode(input, input.Length);
             var bytes = new List<byte>();
             var piece = new byte[64];
@@ -162,6 +186,8 @@ namespace Sharp
             [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate int DecodeFn(IntPtr ctx, Batch b);
             [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate IntPtr LogitsFn(IntPtr ctx, int i);
             [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate byte IsEogFn(IntPtr vocab, int token);
+            [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate UIntPtr StateSizeFn(IntPtr ctx, int seq);
+            [UnmanagedFunctionPointer(CallingConvention.Cdecl)] internal delegate UIntPtr StateCopyFn(IntPtr ctx, byte[] buf, UIntPtr size, int seq);
 
             internal static ModelDefaultsFn model_default_params;
             internal static ContextDefaultsFn context_default_params;
@@ -177,6 +203,8 @@ namespace Sharp
             internal static DecodeFn decode;
             internal static LogitsFn get_logits_ith;
             internal static IsEogFn vocab_is_eog;
+            internal static StateSizeFn state_seq_get_size;
+            internal static StateCopyFn state_seq_get_data, state_seq_set_data;
 
             internal static IntPtr model_load_from_file(string path, ModelParams p)
             {
@@ -220,6 +248,9 @@ namespace Sharp
                 decode = Fn<DecodeFn>(llama, "llama_decode");
                 get_logits_ith = Fn<LogitsFn>(llama, "llama_get_logits_ith");
                 vocab_is_eog = Fn<IsEogFn>(llama, "llama_vocab_is_eog");
+                state_seq_get_size = Fn<StateSizeFn>(llama, "llama_state_seq_get_size");
+                state_seq_get_data = Fn<StateCopyFn>(llama, "llama_state_seq_get_data");
+                state_seq_set_data = Fn<StateCopyFn>(llama, "llama_state_seq_set_data");
                 loaded = true;
             }
 

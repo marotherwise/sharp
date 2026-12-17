@@ -276,6 +276,7 @@ namespace Sharp
             Theme.TaskbarIcon(Handle);
             ActiveControl = ed;
             ed.Focus();
+            Uncloak();
 
             if (Environment.GetEnvironmentVariable("NOTES_TIMING") == "1")
             {
@@ -342,15 +343,19 @@ namespace Sharp
 
         // Spacing goes on through the selection, so it runs frozen: otherwise the whole
         // range flashes selected and the view follows it.
-        void ApplyPara() { ApplyPara(0, -1); }
+        void ApplyPara() { ApplyPara(0, -1, null); }
 
-        void ApplyPara(int from, int len)
+        void ApplyPara(int from, int len) { ApplyPara(from, len, null); }
+
+        // t is the editor's text as it is now, or null to read it.
+        void ApplyPara(int from, int len, string t)
         {
-            Freeze();
+            Freeze(len < 0 || len > 4000);
+            ed.PauseUndo();
             try
             {
                 int a = ed.SelectionStart, l = ed.SelectionLength;
-                string t = ed.Text;
+                if (t == null) t = ed.Text;
                 int lo = 0, hi = t.Length;
                 if (len >= 0)
                 {
@@ -361,7 +366,11 @@ namespace Sharp
                     hi = t.IndexOf('\n', to);
                     hi = hi < 0 ? t.Length : hi;
                 }
-                SetLineSpacing(lo, Math.Max(1, hi - lo), 5, 31);   // 1.55x
+                // Typed or pasted text takes its paragraph's spacing along, so it is set
+                // only where it is not 1.55x throughout already: on a long paste that
+                // saves RichEdit laying the whole range out again.
+                if (!SpacingIs(lo, Math.Max(1, hi - lo), 5, 31))
+                    SetLineSpacing(lo, Math.Max(1, hi - lo), 5, 31);   // 1.55x
 
                 // Paragraphs holding a picture keep natural spacing, otherwise the wide
                 // line spacing pads the image with dead space.
@@ -379,7 +388,7 @@ namespace Sharp
                 ed.Select(a, l);
             }
             catch { }
-            finally { Thaw(); }
+            finally { ed.ResumeUndo(); Thaw(); }
             // Thaw puts the view back where it was; after typing, the caret may have
             // moved past the bottom, so bring it into view.
             if (len >= 0 && frozen == 0 && ed.IsHandleCreated)
@@ -392,6 +401,16 @@ namespace Sharp
         }
 
         const int EM_SCROLLCARET = 0x00B7;
+
+        bool SpacingIs(int start, int len, byte rule, int twips)
+        {
+            var pf = new PARAFORMAT2();
+            pf.cbSize = Marshal.SizeOf(typeof(PARAFORMAT2));
+            pf.rgxTabs = new int[0x20];
+            ed.Select(start, len);
+            SendPara(ed.Handle, EM_GETPARAFORMAT, IntPtr.Zero, ref pf);
+            return (pf.dwMask & PFM_LINESPACING) != 0 && pf.bLineSpacingRule == rule && pf.dyLineSpacing == twips;
+        }
 
         void SetLineSpacing(int start, int len, byte rule, int twips)
         {

@@ -81,6 +81,63 @@ namespace Sharp
             return m;
         }
 
+        // A fenced code block. Open is the start of its opening ``` line, Body the start of
+        // the line after it, Close the start of its closing ``` line (the text's length
+        // when it never closes), Info the language word after the opening ```, lower case.
+        internal struct Fence
+        {
+            internal int Open, Body, Close;
+            internal string Info;
+            internal bool Closed;
+        }
+
+        // Every fenced block in s, by the same rules as FenceMask.
+        internal static List<Fence> Fences(string s)
+        {
+            var r = new List<Fence>();
+            char delimiter = '\0';
+            var cur = new Fence();
+            int ls = 0;
+            while (ls <= s.Length)
+            {
+                int le = s.IndexOf('\n', ls);
+                if (le < 0) le = s.Length;
+                if (IsFenceLine(s, ls, le))
+                {
+                    int k = ls;
+                    while (s[k] == ' ' || s[k] == '\t') k++;
+                    char c = s[k];
+                    if (delimiter == '\0')
+                    {
+                        delimiter = c;
+                        cur = new Fence { Open = ls, Body = Math.Min(le + 1, s.Length), Close = s.Length, Info = InfoWord(s, k, le) };
+                    }
+                    else if (delimiter == c)
+                    {
+                        delimiter = '\0';
+                        cur.Close = ls;
+                        cur.Closed = true;
+                        r.Add(cur);
+                    }
+                }
+                if (le >= s.Length) break;
+                ls = le + 1;
+            }
+            if (delimiter != '\0') r.Add(cur);
+            return r;
+        }
+
+        // "```Python title" -> "python"; "``` {.js}" -> "js".
+        static string InfoWord(string s, int k, int le)
+        {
+            char c = s[k];
+            while (k < le && s[k] == c) k++;
+            while (k < le && (s[k] == ' ' || s[k] == '\t' || s[k] == '{' || s[k] == '.')) k++;
+            int e = k;
+            while (e < le && !char.IsWhiteSpace(s[e]) && s[e] != '}' && s[e] != ',') e++;
+            return e > k ? s.Substring(k, e - k).ToLowerInvariant() : "";
+        }
+
         static void Walk(string s, int i, int end, byte style, StringBuilder sb, List<byte> st)
         {
             while (i < end)
@@ -239,7 +296,39 @@ namespace Sharp
             return sb.ToString();
         }
 
-        static readonly Regex ImgRef = new Regex(@"!\[(?<alt>[^\]]*)\]\(\s*([^)]*?)\s*\)", RegexOptions.Compiled);
+        // text with each styled run wrapped in its markers again and the plain characters
+        // left exactly as they are: the code a ``` block made from styled lines holds, so
+        // "__init__" read as _init_ in italics comes back whole.
+        internal static string Source(string text, List<byte> styles)
+        {
+            var sb = new StringBuilder(text.Length + 16);
+            int i = 0;
+            while (i < text.Length)
+            {
+                byte st = i < styles.Count ? (byte)(styles[i] & ~Pic) : (byte)0;
+                int j = i + 1;
+                if (text[i] != '\n')
+                    while (j < text.Length && text[j] != '\n' && (j < styles.Count ? (byte)(styles[j] & ~Pic) : (byte)0) == st) j++;
+                string s = text.Substring(i, j - i);
+                if (st != 0 && s != "\n")
+                {
+                    if ((st & Code) != 0) s = "`" + s + "`";
+                    if ((st & Italic) != 0)
+                    {
+                        bool under = (i > 0 && text[i - 1] == '_') || (j < text.Length && text[j] == '_');
+                        s = under ? "_" + s + "_" : "*" + s + "*";
+                    }
+                    if ((st & Strike) != 0) s = "~~" + s + "~~";
+                    if ((st & Hi) != 0) s = "==" + s + "==";
+                    if ((st & Bold) != 0) s = "**" + s + "**";
+                }
+                sb.Append(s);
+                i = j;
+            }
+            return sb.ToString();
+        }
+
+        static readonly Regex ImgRef =new Regex(@"!\[(?<alt>[^\]]*)\]\(\s*([^)]*?)\s*\)", RegexOptions.Compiled);
 
         internal static MatchCollection ImageRefs(string text) { return ImgRef.Matches(text); }
 

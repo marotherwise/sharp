@@ -7,10 +7,18 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
+[assembly: System.Reflection.AssemblyTitle("Sharp")]
+[assembly: System.Reflection.AssemblyProduct("Sharp")]
+[assembly: System.Reflection.AssemblyVersion(Sharp.Program.Version + ".0")]
+[assembly: System.Reflection.AssemblyFileVersion(Sharp.Program.Version + ".0")]
+
 namespace Sharp
 {
     static class Program
     {
+        internal const string Version = "1.2.1";
+        internal const string Repo = "https://github.com/n0tmar/sharp";
+
         internal static string DataDir;
         internal static string NotesDir;
         internal static string SettingsPath;
@@ -70,8 +78,8 @@ namespace Sharp
             LoadSettings();
             LastBounds = Bounds;
             LoadIds();
-            // First run: start with the welcome note instead of an empty page.
-            if (Ids.Count == 0 && !File.Exists(SettingsPath)) NewNote(WelcomeText());
+            // First run: start with the "Start with Sharp" note, pinned, instead of an empty page.
+            if (Ids.Count == 0 && !File.Exists(SettingsPath) && NewNote(WelcomeText())) Pins.Add(Ids[Pos]);
             Pos = savedIndex > 0 ? Ids.IndexOf(savedIndex) : 0;
             if (Pos < 0) Pos = 0;
 
@@ -185,6 +193,7 @@ namespace Sharp
                 sb.Append("y=").Append(b.Y).Append("\r\n");
                 sb.Append("w=").Append(b.Width).Append("\r\n");
                 sb.Append("h=").Append(b.Height).Append("\r\n");
+                Directory.CreateDirectory(DataDir);
                 File.WriteAllText(SettingsPath, sb.ToString(), Utf8);
             }
             catch { }
@@ -238,9 +247,12 @@ namespace Sharp
             try
             {
                 string current; bool exists;
-                if (!TryReadNote(id, out current, out exists) || exists != hadFile || current != expected)
-                    return false;
+                if (!TryReadNote(id, out current, out exists)) return false;
+                // Changed or created outside Sharp: don't overwrite it. A note whose file is
+                // gone (even the whole data folder) is simply written again.
+                if (exists && (!hadFile || current != expected)) return false;
                 if (exists && current == text) return true;
+                Directory.CreateDirectory(NotesDir);
                 File.WriteAllText(tmp, text, Utf8);
                 if (exists) File.Replace(tmp, path, path + ".bak", false);
                 else File.Move(tmp, path);

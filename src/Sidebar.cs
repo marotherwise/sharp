@@ -12,7 +12,7 @@ namespace Sharp
     {
         internal string Title = "";
         internal string Preview = "";
-        internal string Body = "";      // lower-cased plain text, for search
+        internal string Body = "";      // plain text folded by Bidi.Fold, for search
         internal DateTime When;
         internal bool Pinned;
     }
@@ -136,6 +136,14 @@ namespace Sharp
             Invalidate();
         }
 
+        // An Arabic title or preview reads right to left and sits on the right of its
+        // space, as the note itself does; the ellipsis then goes on its left end.
+        static TextFormatFlags Dir(TextFormatFlags f, string s)
+        {
+            if (!Bidi.StartsRtl(s)) return f;
+            return (f & ~TextFormatFlags.Left) | TextFormatFlags.Right | TextFormatFlags.RightToLeft;
+        }
+
         static string Stamp(DateTime t)
         {
             if (t == DateTime.MinValue) return "";
@@ -151,11 +159,11 @@ namespace Sharp
         void Build()
         {
             order.Clear();
-            string q = search.Text.Trim().ToLowerInvariant();
+            string q = Bidi.Fold(search.Text.Trim(), null);
             for (int i = 0; i < entries.Count; i++)
             {
                 var e = entries[i];
-                if (q.Length == 0 || e.Title.ToLowerInvariant().Contains(q) || e.Body.Contains(q)) order.Add(i);
+                if (q.Length == 0 || Bidi.Fold(e.Title, null).Contains(q) || e.Body.Contains(q)) order.Add(i);
             }
             order.Reverse();
             // Pinned notes sit on top, in the same newest-first order, with a small gap
@@ -380,10 +388,10 @@ namespace Sharp
                             lg.SmoothingMode = sm;
                         }
                         TextRenderer.DrawText(lg, en.Title, mono, new Rectangle(Inset, y + S(6), Math.Max(10, titleRight - Inset), S(18)),
-                            cur ? Theme.TextBright : Theme.Text, flags);
+                            cur ? Theme.TextBright : Theme.Text, Dir(flags, en.Title));
                         if (en.Preview.Length > 0)
                             TextRenderer.DrawText(lg, en.Preview, small, new Rectangle(Inset, y + S(25), Math.Max(10, right - Inset), S(16)),
-                                cur ? Theme.Muted : Theme.Faint, flags);
+                                cur ? Theme.Muted : Theme.Faint, Dir(flags, en.Preview));
                         if (hov)
                         {
                             var pr = PinRect(l);

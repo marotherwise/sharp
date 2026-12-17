@@ -65,11 +65,13 @@ namespace Sharp
 
         void ShowFromTray()
         {
-            if (!Visible) Show();
+            bool hidden = !Visible;
+            if (hidden) { Cloak(true); Show(); }
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Activate();
             BringToFront();
             ed.Focus();
+            if (hidden) Uncloak();
         }
 
         void HideToTray()

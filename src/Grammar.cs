@@ -283,13 +283,13 @@ namespace Sharp
         // The corrected sentence, or null when there is nothing to fix or it cannot be
         // checked. context is the text just before the sentence, so names and words the
         // writer already used are spelled the same way. Blocking: call it off the UI thread.
-        internal static string Fix(string sentence, string context)
+        internal static string Fix(string sentence, string context, Func<bool> still = null)
         {
             if (!Worth(sentence)) return null;
             context = context ?? "";
             lock (gate)
             {
-                if (broken || !Installed) return null;
+                if (broken || !Installed || (still != null && !still())) return null;   // waited its turn: still wanted?
                 try
                 {
                     if (words == null) LoadWords();
@@ -301,6 +301,31 @@ namespace Sharp
                 }
                 catch { broken = true; Unload(); return null; }
             }
+        }
+
+        // Loads the model in the background, so the first fix doesn't wait for it.
+        static volatile bool warming;
+        internal static void Warm()
+        {
+            if (engine != null || warming || broken) return;
+            warming = true;
+            System.Threading.Tasks.Task.Factory.StartNew(delegate
+            {
+                lock (gate)
+                try
+                {
+                    if (broken || !Installed || engine != null) return;
+                    try
+                    {
+                        if (words == null) LoadWords();
+                        engine = new Llama(Dir, ModelFile);
+                        Correct(engine, "Warm up.", "");   // reads the fixed part of the prompt once
+                        lastUse = DateTime.UtcNow;
+                    }
+                    catch { broken = true; Unload(); }
+                }
+                finally { warming = false; }
+            });
         }
 
         internal static void Unload()
@@ -506,35 +531,36 @@ namespace Sharp
         /* ---------------- the model ---------------- */
 
         // The prompt Sharp's model was trained with (model/llm/train_llm.py): keep them in step.
-        const string Prompt = "<|im_start|>system\n" + Instruction + "<|im_end|>\n" +
-                              "<|im_start|>user\n{0}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
+        // Head never changes, so the model reads it once (see Llama.Complete).
+        const string Head = "<|im_start|>system\n" + Instruction + "<|im_end|>\n<|im_start|>user\n";
+        const string Tail = "{0}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n";
         const string Instruction = "Fix the English text. Keep the writer's spelling (British, American or any other English), " +
                               "names and words. Reply with the corrected text only.";
 
         static string Correct(Llama llm, string text, string context)
         {
             string user = context.Length == 0 ? text : "Earlier text: " + context + "\n\nText to fix: " + text;
-            string answer = llm.Complete(string.Format(Prompt, user), Math.Min(400, text.Length / 2 + 24));
+            string answer = llm.Complete(Head, string.Format(Tail, user), Math.Min(400, text.Length / 2 + 24));
             return answer == null ? null : answer.Trim();
         }
 
-        // The text before a sentence, as the model sees it: a few hundred characters,
+        // The text before a sentence, as the model sees it: a couple of sentences (every word costs time),
         // starting at a word, on one line.
         internal static string Context(string before)
         {
             string s = Regex.Replace(before, @"\s+", " ").Trim();
-            if (s.Length <= 400) return s;
-            s = s.Substring(s.Length - 400);
+            if (s.Length <= 250) return s;
+            s = s.Substring(s.Length - 250);
             int sp = s.IndexOf(' ');
             return sp < 0 ? s : s.Substring(sp + 1);
         }
 
-        // The model takes about 1.5 GB of memory while loaded, so let it go after a few idle minutes.
+        // The model takes about 1.5 GB of memory while loaded, so let it go after a quarter hour unused.
         static DateTime lastUse;
         static readonly Timer idle = new Timer(delegate
         {
-            if (engine != null && DateTime.UtcNow - lastUse > TimeSpan.FromMinutes(5) && Monitor.TryEnter(gate))
-                try { if (DateTime.UtcNow - lastUse > TimeSpan.FromMinutes(5)) Unload(); }
+            if (engine != null && DateTime.UtcNow - lastUse > TimeSpan.FromMinutes(15) && Monitor.TryEnter(gate))
+                try { if (DateTime.UtcNow - lastUse > TimeSpan.FromMinutes(15)) Unload(); }
                 finally { Monitor.Exit(gate); }
         }, null, 60000, 60000);
     }

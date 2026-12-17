@@ -13,10 +13,11 @@ namespace Sharp
 {
     partial class MainForm
     {
-        List<int> ScanMarks()
+        List<int> ScanMarks() { return ScanMarks(ed.Text); }
+
+        List<int> ScanMarks(string t)
         {
             var list = new List<int>();
-            string t = ed.Text;
             for (int i = 0; i < t.Length; i++) if (t[i] == Md.Mark) list.Add(i);
             return list;
         }
@@ -31,7 +32,7 @@ namespace Sharp
         }
 
         // Keeps imageRefs aligned with the sentinels after any text edit.
-        void SyncImagePositions(int p, int del, int ins)
+        void SyncImagePositions(int p, int del, int ins, string now)
         {
             if (imgPos.Count > 0)
             {
@@ -53,7 +54,7 @@ namespace Sharp
                     for (int k = 0; k < imgPos.Count; k++) if (imgPos[k] >= p) imgPos[k] += ins;
                 }
             }
-            imgPos = ScanMarks();
+            imgPos = ScanMarks(now);
             if (imgRefs.Count > imgPos.Count)
                 imgRefs.RemoveRange(imgPos.Count, imgRefs.Count - imgPos.Count);
         }

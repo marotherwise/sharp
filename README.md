@@ -17,14 +17,16 @@ https://github.com/user-attachments/assets/a5d9a6f9-250b-4b22-874c-292fa55065e4
 
 ## Why
 
-Big apps are great for big projects. Most notes are small: a list, an idea, a link you'll need tomorrow. Sharp is for those. It's a single 200 KB program, it starts instantly, and every note is a plain `.md` file on your own PC that any editor can open.
+Big apps are great for big projects. Most notes are small: a list, an idea, a link you'll need tomorrow. Sharp is for those. It's a single 260 KB program, it starts instantly, and every note is a plain `.md` file on your own PC that any editor can open.
 
 ## What it does
 
 - Markdown that renders as you type: headings, **bold**, *italic*, lists, checkboxes, quotes, `code`, tables
 - **Ctrl+/** flips between styled text and raw markdown
+- Fenced code blocks get syntax colours; Enter and Tab keep the indent, closing brackets line up, **Ctrl+E** makes or removes a block, **Ctrl+Shift+C** copies it
 - Paste or drop pictures into a note, drag a corner to resize
 - Find and replace inside a note, search across all notes
+- Arabic and other right-to-left writing: each line runs the way you write it, and search finds Arabic with or without its vowel marks
 - Pin the notes you keep coming back to
 - Stays in the tray, **Ctrl+Alt+N** opens it from anywhere
 - Optional grammar fix for English that runs on your PC (see below)
@@ -45,7 +47,7 @@ Runs on Windows 10 and 11.
 
 ## Grammar fix
 
-Turn it on in Settings. Sharp downloads a small AI model once (about 1.3 GB) and from then on checks each sentence when you finish it, or when you pause typing. It fixes spelling, grammar, punctuation and wrong words, and keeps your own wording and tone. A fix shows as a dotted underline with a hint at the bottom: **Tab** takes it, **Esc** or just typing on ignores it. Code, links, tables and styled text are left alone.
+Turn it on in Settings. Sharp downloads a small AI model once (about 1.3 GB) and from then on fixes each sentence as you type: when you finish it, press Enter, or pause at the end of a line. It fixes spelling, grammar, punctuation and wrong words, and keeps your own wording and tone. The fixed text glows for a moment; **Undo** on the hint at the bottom, or Ctrl+Z, puts your words back. Code, links, tables and styled text are left alone.
 
 It reads the text just before the sentence, so names and words you already used are spelled the same way. It keeps your English as you write it: colour stays colour, color stays color. A fix never puts in a word that isn't English or a name you didn't write: Sharp checks every fix against the [English Speller Database](https://github.com/en-wl/wordlist) word list first.
 
@@ -60,6 +62,7 @@ The model runs offline on your own PC, so your text never leaves it. It's Sharp'
 | Ctrl+F               | Find (and replace) in this note   |
 | Ctrl+/               | Styled text or raw markdown       |
 | Ctrl+B / I / E       | Bold, italic, code                |
+| Ctrl+Shift+C         | Copy code block                   |
 | Ctrl+H               | Heading                           |
 | Ctrl+Shift+L         | List                              |
 | Ctrl+Enter           | Checkbox                          |

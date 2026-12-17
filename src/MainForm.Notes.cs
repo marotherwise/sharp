@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Sharp
@@ -51,7 +52,7 @@ namespace Sharp
             var e = new NoteEntry();
             e.Title = Md.Title(md);
             e.Preview = Md.Preview(md);
-            e.Body = Md.Parse(md).Text.Replace(Md.Mark.ToString(), "").ToLowerInvariant();
+            e.Body = Bidi.Fold(Md.Parse(md).Text.Replace(Md.Mark.ToString(), ""), null);
             try { e.When = File.GetLastWriteTime(Path.Combine(Program.NotesDir, id + ".md")); }
             catch { e.When = DateTime.MinValue; }
             if (e.When.Year < 1990) e.When = DateTime.MinValue;
@@ -159,8 +160,8 @@ namespace Sharp
             Freeze();
             loading = true;
             HidePopover();
-            fix = null;
-            checkGen++;
+            lastFix = null;
+            checkGen++;   // fixes still on their way belong to the note before
             loadedReadable = Program.TryReadNote(Program.CurrentId(), out loadedDisk, out loadedExists);
             string md = loadedReadable ? loadedDisk : "";
             ed.ReadOnly = !loadedReadable;
@@ -252,8 +253,10 @@ namespace Sharp
             ApplyAllStyles();
             Darkify();
             SetMargins();
+            // A note opens at its top, with the caret at the start.
+            frozenScroll = Point.Empty;
             Thaw();
-            ed.Select(ed.TextLength, 0);
+            ed.Select(0, 0);
             ed.ScrollToCaret();
             SetInsertFormat();
             RecordPicSizes();
@@ -337,12 +340,13 @@ namespace Sharp
             {
                 // A new or removed ``` changes every line after it; anything else only
                 // restyles the lines the edit touched.
-                if (editFence != fences) { fences = editFence; StyleRange(editAt, lastText.Length); }
-                else StyleRange(editAt, editLen);
+                // lastText is the text SyncStyles just read: nothing below reads it again.
+                if (editFence != fences) { fences = editFence; StyleRange(editAt, lastText.Length, lastText); }
+                else StyleRange(editAt, editLen, lastText);
                 if (lastText.IndexOf('\n', Math.Min(editAt, lastText.Length)) != -1 && editLen > 0 &&
                     lastText.Substring(editAt, Math.Min(editLen, lastText.Length - editAt)).IndexOf('\n') >= 0)
-                    ApplyPara(editAt, editLen);
-                SetInsertFormat();
+                    ApplyPara(editAt, editLen, lastText);
+                SetInsertFormat(lastText);
             }
             saveTimer.Stop();
             saveTimer.Start();
@@ -361,8 +365,35 @@ namespace Sharp
             }
             loadedExists = true;
             loadedDisk = editorBaseline = md;
-            titles[Program.CurrentId()] = EntryFor(Program.CurrentId(), md);
+            UpdateEntry(Program.CurrentId(), md);
             return true;
+        }
+
+        // The drawer's title, preview and search text each parse the whole note: on a long
+        // note that took longer than the save itself, every pause in typing. They are
+        // worked out off the UI thread; the drawer keeps the old ones until they arrive.
+        readonly Dictionary<int, int> entryGen = new Dictionary<int, int>();
+
+        void UpdateEntry(int id, string md)
+        {
+            int gen;
+            entryGen.TryGetValue(id, out gen);
+            entryGen[id] = ++gen;
+            Task.Run(() => EntryFor(id, md)).ContinueWith(done =>
+            {
+                if (done.IsFaulted || IsDisposed) return;
+                try
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        int now;
+                        if (!entryGen.TryGetValue(id, out now) || now != gen || !Program.Ids.Contains(id)) return;
+                        titles[id] = done.Result;
+                        RefreshDrawer(false);
+                    }));
+                }
+                catch (InvalidOperationException) { }   // window already gone
+            });
         }
 
         Rectangle CurrentBounds()

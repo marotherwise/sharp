@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -8,13 +8,17 @@ namespace Sharp
 {
     partial class MainForm
     {
-        // A fix waiting for Tab: where the sentence sits, what it said, what it should say.
-        class Suggestion { internal int At; internal string Was, Fixed; }
+        // Grammar fix works as you type: each sentence is checked when you finish it (or
+        // pause at the end of a line) and the fix is put in place right away. The fixed text
+        // glows for a moment, and Undo on the toast (or Ctrl+Z) puts the original back.
+        class Done { internal int At; internal string Was, Fixed; }
 
-        Suggestion fix;
-        int checkGen;
+        Done lastFix;
+        volatile string liveText = "";
         string lastChecked;
-        readonly Timer pause = new Timer { Interval = 1500 };
+        volatile int checkGen;
+        readonly Timer pause = new Timer { Interval = 700 };
+        readonly Timer glow = new Timer { Interval = 1200 };
 
         static readonly Regex LineMarker = new Regex(@"^[ \t]*(?:#{1,3} |[-*+] \[[ xX]\] |[-*+] |\d+[.)] |> )*", RegexOptions.Compiled);
 
@@ -23,6 +27,7 @@ namespace Sharp
             // Grammar was on, but a new Sharp wants a newer model: fetch it in the background.
             if (Program.GrammarOn && !Grammar.Installed && System.IO.Directory.Exists(Grammar.Dir)) Grammar.StartDownload();
             ed.FixRuns = FixRunsList;
+            glow.Tick += delegate { glow.Stop(); if (lastFix != null) ed.Invalidate(); glowing = false; };
             ed.KeyPress += delegate(object o, KeyPressEventArgs e)
             {
                 if (e.KeyChar == '.' || e.KeyChar == '?' || e.KeyChar == '!')
@@ -30,22 +35,27 @@ namespace Sharp
             };
             ed.TextChanged += delegate
             {
-                KeepFix();
+                // OnTextChanged has just read the text into lastText (it skips loads).
+                liveText = loading ? ed.Text : lastText;
                 pause.Stop();
-                if (Program.GrammarOn) pause.Start();   // the full check, with its file look-ups, waits for the pause
+                if (!GrammarReady) return;
+                Grammar.Warm();   // typing: have the model ready by the end of the sentence
+                pause.Start();
             };
-            // A short pause after typing checks the sentence being written, so text without
-            // a final period gets checked too. Only at the end of a line, never mid-edit.
+            // A short pause after typing checks the sentence being written, so a line without
+            // a final period gets fixed too. Only at the end of a line, never mid-edit.
             pause.Tick += delegate
             {
                 pause.Stop();
-                if (!GrammarReady || ed.SelectionLength != 0 || fix != null) return;
+                if (!GrammarReady || ed.SelectionLength != 0) return;
                 int c = ed.SelectionStart;
                 string v = ed.Text;
                 int le = v.IndexOf('\n', c);
                 if ((le < 0 ? v.Substring(c) : v.Substring(c, le - c)).Trim().Length == 0) CheckBefore(c);
             };
         }
+
+        bool glowing;
 
         bool GrammarReady { get { return Program.GrammarOn && Grammar.Installed && loadedReadable && !ed.ReadOnly; } }
 
@@ -87,11 +97,12 @@ namespace Sharp
             lastChecked = sentence;
 
             string context = TextBefore(v, start, fm);
-            int gen = ++checkGen;
-            Task.Factory.StartNew(delegate { return Grammar.Fix(sentence, context); }).ContinueWith(delegate(Task<string> t)
+            int gen = checkGen;
+            Func<bool> still = delegate { return gen == checkGen && liveText.Contains(sentence); };   // skip it if it was edited away meanwhile
+            Task.Factory.StartNew(delegate { return Grammar.Fix(sentence, context, still); }).ContinueWith(delegate(Task<string> t)
             {
                 if (t.IsFaulted || t.Result == null || IsDisposed) return;
-                try { BeginInvoke(new Action(delegate { Offer(gen, start, sentence, t.Result); })); } catch { }
+                try { BeginInvoke(new Action(delegate { if (gen == checkGen) Apply(start, sentence, t.Result); })); } catch { }
             });
         }
 
@@ -113,74 +124,74 @@ namespace Sharp
             return Grammar.Context(sb.ToString());
         }
 
-        void Offer(int gen, int at, string was, string corrected)
+        // Puts the fix in place, if the sentence is still there and not being edited.
+        void Apply(int at, string was, string corrected)
         {
-            if (gen != checkGen || !GrammarReady) return;
+            if (!GrammarReady || ed.SelectionLength != 0) return;
+            // A line written without a final stop keeps it that way.
+            char last = was[was.Length - 1];
+            if (last != '.' && last != '?' && last != '!' && corrected.EndsWith(".") && !corrected.EndsWith(".."))
+                corrected = corrected.Substring(0, corrected.Length - 1);
+            if (corrected == was) return;
+
             string v = ed.Text;
-            if (at + was.Length > v.Length || v.Substring(at, was.Length) != was) return;
-            fix = new Suggestion { At = at, Was = was, Fixed = corrected };
+            if (at + was.Length > v.Length || v.Substring(at, was.Length) != was)
+            {
+                // Text above it moved the sentence: find it nearby.
+                int from = Math.Max(0, at - 400);
+                at = v.IndexOf(was, from, Math.Min(v.Length - from, was.Length + 800), StringComparison.Ordinal);
+                if (at < 0) return;
+            }
+            int caret = ed.SelectionStart;
+            if (caret > at && caret < at + was.Length) return;   // the writer is in the middle of it
+
+            var st = new List<byte>();
+            for (int i = 0; i < corrected.Length; i++) st.Add(0);
+            lastChecked = corrected;   // no need to check the fix itself
+            ReplaceSpan(at, at + was.Length, corrected, st, false);
+            ed.Select(caret >= at + was.Length ? caret + corrected.Length - was.Length : caret, 0);
+
+            lastFix = new Done { At = at, Was = was, Fixed = corrected };
+            glowing = true;
+            glow.Stop(); glow.Start();
             ed.Invalidate();
-            string shown = corrected.Length > 70 ? corrected.Substring(0, 67) + "…" : corrected;
-            Notify(shown, "Tab to fix", ApplyFix, 8);
+            Notify("Fixed", "Undo", UndoFix, 4);
         }
 
-        // Tab with a fix waiting near the caret applies it.
-        bool TabFix()
+        // Puts the writer's own text back, if the fixed text is still there.
+        void UndoFix()
         {
-            if (fix == null || ed.SelectionLength != 0) return false;
-            int c = ed.SelectionStart;
-            if (c < fix.At || c > fix.At + fix.Was.Length + 2) return false;
-            ApplyFix();
-            return true;
-        }
-
-        void ApplyFix()
-        {
-            var f = fix;
-            DropFix();
+            var f = lastFix;
+            lastFix = null;
             if (f == null || ed.ReadOnly) return;
             string v = ed.Text;
-            if (f.At + f.Was.Length > v.Length || v.Substring(f.At, f.Was.Length) != f.Was) return;
+            int at = f.At;
+            if (at + f.Fixed.Length > v.Length || v.Substring(at, f.Fixed.Length) != f.Fixed)
+            {
+                int from = Math.Max(0, at - 400);
+                at = v.IndexOf(f.Fixed, from, Math.Min(v.Length - from, f.Fixed.Length + 800), StringComparison.Ordinal);
+                if (at < 0) return;
+            }
             int caret = ed.SelectionStart;
             var st = new List<byte>();
-            for (int i = 0; i < f.Fixed.Length; i++) st.Add(0);
-            lastChecked = f.Fixed;   // no need to check the fix itself
-            ReplaceSpan(f.At, f.At + f.Was.Length, f.Fixed, st, false);
-            int end = f.At + f.Was.Length;
-            ed.Select(caret >= end ? caret + f.Fixed.Length - f.Was.Length : Math.Min(caret, f.At + f.Fixed.Length), 0);
-            toast.Dismiss();
-        }
-
-        bool EscFix()
-        {
-            if (fix == null) return false;
-            DropFix();
-            toast.Dismiss();
-            return true;
-        }
-
-        void DropFix()
-        {
-            if (fix == null) return;
-            fix = null;
+            for (int i = 0; i < f.Was.Length; i++) st.Add(0);
+            lastChecked = f.Was;   // kept as written: don't fix it again
+            ReplaceSpan(at, at + f.Fixed.Length, f.Was, st, false);
+            ed.Select(caret >= at + f.Fixed.Length ? caret + f.Was.Length - f.Fixed.Length : Math.Min(caret, at + f.Was.Length), 0);
             ed.Invalidate();
         }
 
-        // Edits elsewhere move the sentence; edits inside it cancel the fix.
-        void KeepFix()
-        {
-            if (fix == null) return;
-            string v = ed.Text;
-            int from = Math.Max(0, fix.At - 400);
-            int k = v.IndexOf(fix.Was, from, Math.Min(v.Length - from, fix.Was.Length + 800), StringComparison.Ordinal);
-            if (k < 0) { DropFix(); return; }
-            fix.At = k;
-        }
-
+        // The span just fixed glows for a moment, so the change is seen.
         List<int> FixRunsList()
         {
             var r = new List<int>();
-            if (fix != null) { r.Add(fix.At); r.Add(fix.At + fix.Was.Length); }
+            if (glowing && lastFix != null)
+            {
+                string v = ed.Text;
+                int at = lastFix.At;
+                if (at + lastFix.Fixed.Length <= v.Length && v.Substring(at, lastFix.Fixed.Length) == lastFix.Fixed)
+                { r.Add(at); r.Add(at + lastFix.Fixed.Length); }
+            }
             return r;
         }
     }

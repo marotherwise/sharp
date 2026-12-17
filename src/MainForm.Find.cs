@@ -26,24 +26,31 @@ namespace Sharp
             find.Location = new Point(host.Right - find.Width - (int)Math.Round(22 * s), bar.Bottom + (int)Math.Round(2 * s));
         }
 
-        // Finds every match (case-insensitive). jump: select the first match at or after
-        // the caret and scroll to it.
+        // Finds every match (case-insensitive; Arabic with or without its short vowels,
+        // and alef, yeh and teh marbuta written either way: see Bidi.Fold). jump: select
+        // the first match at or after the caret and scroll to it.
         void FindRun(bool jump)
         {
             hits.Clear();
+            hitEnds.Clear();
             hitCur = -1;
-            string q = find != null && find.Visible ? find.Box.Text : "";
-            hitLen = q.Length;
+            string q = find != null && find.Visible ? Bidi.Fold(find.Box.Text, null) : "";
             if (q.Length > 0)
             {
                 string t = ed.Text;
+                var at = new List<int>(t.Length);
+                string ft = Bidi.Fold(t, at);
                 int i = 0;
-                while (i <= t.Length - q.Length)
+                while (i <= ft.Length - q.Length)
                 {
-                    int k = t.IndexOf(q, i, StringComparison.OrdinalIgnoreCase);
+                    int k = ft.IndexOf(q, i, StringComparison.Ordinal);
                     if (k < 0) break;
-                    hits.Add(k);
-                    i = k + q.Length;
+                    // The match runs up to the next kept character, so the vowel marks
+                    // on its last letter are part of it.
+                    int e = k + q.Length;
+                    hits.Add(at[k]);
+                    hitEnds.Add(e < at.Count ? at[e] : t.Length);
+                    i = e;
                     if (hits.Count >= 9999) break;
                 }
             }
@@ -61,7 +68,7 @@ namespace Sharp
         void SelectHit()
         {
             if (hitCur < 0 || hitCur >= hits.Count) return;
-            ed.Select(hits[hitCur], hitLen);
+            ed.Select(hits[hitCur], hitEnds[hitCur] - hits[hitCur]);
             ed.ScrollToCaret();
         }
 
@@ -96,11 +103,12 @@ namespace Sharp
             if (find == null || !find.Visible || hits.Count == 0 || !ed.IsHandleCreated) return r;
             int first = ed.GetCharIndexFromPosition(new Point(0, 0));
             int last = ed.GetCharIndexFromPosition(new Point(ed.ClientSize.Width, ed.ClientSize.Height));
-            foreach (int h in hits)
+            for (int k = 0; k < hits.Count; k++)
             {
-                if (h + hitLen < first - 200 || h > last + 200) continue;
+                int h = hits[k], e = hitEnds[k];
+                if (e < first - 200 || h > last + 200) continue;
                 r.Add(h);
-                r.Add(h + hitLen);
+                r.Add(e);
             }
             return r;
         }
@@ -108,7 +116,7 @@ namespace Sharp
         void ReplaceOne(string with)
         {
             if (ed.ReadOnly || hits.Count == 0 || hitCur < 0) return;
-            int h = hits[hitCur];
+            int h = hits[hitCur], hitLen = hitEnds[hitCur] - h;
             if (!(ed.SelectionStart == h && ed.SelectionLength == hitLen)) { SelectHit(); return; }
             byte st0 = h < styles.Count ? (byte)(styles[h] & ~Md.Pic) : (byte)0;
             var st = new List<byte>();
@@ -124,7 +132,7 @@ namespace Sharp
             if (ed.ReadOnly || hits.Count == 0) return;
             int n = hits.Count;
             var at = new List<int>(hits);
-            int len = hitLen;
+            var ends = new List<int>(hitEnds);
             Freeze();
             try
             {
@@ -134,7 +142,7 @@ namespace Sharp
                     byte st0 = h < styles.Count ? (byte)(styles[h] & ~Md.Pic) : (byte)0;
                     var st = new List<byte>();
                     for (int i = 0; i < with.Length; i++) st.Add(st0);
-                    ReplaceSpan(h, h + len, with, st, false);
+                    ReplaceSpan(h, ends[k], with, st, false);
                 }
             }
             finally { Thaw(); }

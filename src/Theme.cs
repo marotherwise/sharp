@@ -34,6 +34,15 @@ namespace Sharp
         internal static readonly Color HiWash = Color.FromArgb(225, 190, 110);   // ==highlight==, same way
         internal static readonly Color CodeWash = Color.FromArgb(160, 185, 215); // `code` and ``` blocks
         internal static readonly Color HiText = Color.FromArgb(252, 240, 205);
+        // Code in a ``` block that names its language.
+        internal static readonly Color CodeText = Color.FromArgb(214, 219, 226);
+        internal static readonly Color CodeKeyword = Color.FromArgb(203, 166, 247);
+        internal static readonly Color CodeType = Color.FromArgb(240, 212, 150);
+        internal static readonly Color CodeString = Color.FromArgb(166, 214, 150);
+        internal static readonly Color CodeComment = Color.FromArgb(112, 120, 132);
+        internal static readonly Color CodeNumber = Color.FromArgb(247, 178, 135);
+        internal static readonly Color CodeFunc = Accent;
+        internal static readonly Color CodeRemoved = Danger;
         internal static readonly Font UiFont = new Font("Segoe UI", 9f, FontStyle.Regular, GraphicsUnit.Point);
         static readonly Dictionary<int, Font> EditorFonts = new Dictionary<int, Font>();
 
@@ -44,6 +53,20 @@ namespace Sharp
             if (!EditorFonts.TryGetValue(key, out f))
             {
                 f = new Font("Consolas", px, fs, GraphicsUnit.Pixel);
+                EditorFonts[key] = f;
+            }
+            return f;
+        }
+
+        // Consolas has no Arabic or Hebrew letters; right-to-left text is set in Segoe UI,
+        // which has both, a touch larger so it reads at the same weight as the Latin.
+        internal static Font RtlFont(int px, FontStyle fs)
+        {
+            int key = -(px * 16 + (int)fs) - 1;
+            Font f;
+            if (!EditorFonts.TryGetValue(key, out f))
+            {
+                f = new Font("Segoe UI", (int)Math.Round(px * 1.1), fs, GraphicsUnit.Pixel);
                 EditorFonts[key] = f;
             }
             return f;
@@ -124,6 +147,33 @@ namespace Sharp
                 DwmSetWindowAttribute(hwnd, 36, ref text, 4);     // DWMWA_TEXT_COLOR
             }
             catch { }
+        }
+
+        [DllImport("dwmapi.dll")]
+        static extern int DwmFlush();
+        [DllImport("user32.dll")]
+        static extern bool RedrawWindow(IntPtr h, IntPtr rect, IntPtr rgn, uint flags);
+
+        // A window is kept off the screen (cloaked) whenever it appears, until every control
+        // in it has painted and the screen has that picture: otherwise its controls can show
+        // white for a moment. Cloak when the handle is made or before Show; Reveal once shown.
+        internal static void Cloak(IntPtr hwnd, bool on)
+        {
+            int v = on ? 1 : 0;
+            try { DwmSetWindowAttribute(hwnd, 13, ref v, 4); } catch { }   // DWMWA_CLOAK
+        }
+
+        // Layout and paint messages already queued run first; then everything paints now,
+        // the compositor catches up, and the window is shown.
+        internal static void Reveal(Form f)
+        {
+            f.BeginInvoke(new Action(delegate
+            {
+                if (f.IsDisposed) return;
+                RedrawWindow(f.Handle, IntPtr.Zero, IntPtr.Zero, 0x1 | 0x4 | 0x400 | 0x80 | 0x100);   // invalidate, erase, frame, children, now
+                try { DwmFlush(); } catch { }
+                Cloak(f.Handle, false);
+            }));
         }
 
         internal static GraphicsPath RoundF(RectangleF r, float rad)
