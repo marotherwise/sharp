@@ -268,7 +268,7 @@ namespace Sharp
             LoadNote(Program.Pos, false);
             titles.Clear();
             RefreshDrawer(true);
-            if (Program.Background) EnsureTray();
+            if (Program.Background || Program.StartInTray) EnsureTray();
         }
 
         void OnShown(object sender, EventArgs e)
@@ -276,6 +276,7 @@ namespace Sharp
             Theme.TaskbarIcon(Handle);
             ActiveControl = ed;
             ed.Focus();
+            if (Program.StartInTray) { Hide(); return; }
             Uncloak();
 
             if (Environment.GetEnvironmentVariable("NOTES_TIMING") == "1")

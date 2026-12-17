@@ -12,3 +12,4 @@ model/llm/src/
 model/llm/out/
 model/llm/data/
 model/llm/cuda/
+dist/

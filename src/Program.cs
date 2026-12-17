@@ -34,6 +34,8 @@ namespace Sharp
         // Grammar fixes, once the model is downloaded.
         internal static bool GrammarOn;
         internal static bool TrayHinted;
+        // Started with --tray (at sign-in): stay hidden in the tray until asked for.
+        internal static bool StartInTray;
         // Posted by a second launch so the running window (even hidden in the tray) shows.
         internal static int ShowMsg;
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -53,8 +55,10 @@ namespace Sharp
         static System.Threading.Mutex single;
 
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
+            foreach (string a in args)
+                if (string.Equals(a, "--tray", StringComparison.OrdinalIgnoreCase)) StartInTray = true;
             bool first;
             ShowMsg = RegisterWindowMessage("Local-Sharp-6f1d2c47-show");
             single = new System.Threading.Mutex(true, "Local\\Sharp-6f1d2c47", out first);

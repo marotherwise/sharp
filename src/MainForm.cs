@@ -237,7 +237,7 @@ namespace Sharp
             // Hide the window from the screen until it has painted once (see OnShown):
             // otherwise the toolbar and editor show white for a moment on start.
             Cloak(true);
-            if (Program.Background) RegisterQuickKey();
+            if (Program.Background || Program.StartInTray) RegisterQuickKey();
         }
 
         protected override void OnHandleDestroyed(EventArgs e)

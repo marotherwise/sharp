@@ -31,16 +31,22 @@ Big apps are great for big projects. Most notes are small: a list, an idea, a li
 - Stays in the tray, **Ctrl+Alt+N** opens it from anywhere
 - Optional grammar fix for English that runs on your PC (see below)
 - Optional backup of your notes to a private GitHub repo
-- No account, no cloud, no installer, nothing running in the background unless you want it
+- No account, no cloud, nothing running in the background unless you want it
 
 ## Get it
 
-Download `Sharp.exe` from [Releases](https://github.com/marotherwise/sharp/releases) and run it. That's it.
+Download the installer or `Sharp.exe` from [Releases](https://github.com/marotherwise/sharp/releases) and run it. The installer adds a Start Menu shortcut and an uninstaller; it can also add a desktop shortcut and start Sharp in the tray when you sign in. Your notes stay in `%APPDATA%\Sharp`.
 
 Or build it yourself. Sharp only needs the C# compiler that already ships with Windows (.NET Framework 4.x), so there's nothing to install:
 
 ```
 build.cmd
+```
+
+To build the installer too, install [Inno Setup 6](https://jrsoftware.org/isdl.php) and run:
+
+```
+build-installer.cmd
 ```
 
 Runs on Windows 10 and 11.
@@ -91,7 +97,9 @@ src\       the app, one file per part (editor, sidebar, markdown, sync...)
 model\     training and export scripts for the grammar model
 assets\    icons, manifest and the welcome note
 tools\     the script that draws the logo
-build.cmd  builds Sharp.exe
+build.cmd            builds Sharp.exe
+build-installer.cmd  builds Sharp.exe and dist\Sharp-Setup-*.exe
+installer.iss        Inno Setup script for the installer
 ```
 
 ## Say hi
