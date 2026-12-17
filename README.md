@@ -24,6 +24,7 @@ Big apps are great for big projects. Most notes are small: a list, an idea, a li
 - Markdown that renders as you type: headings, **bold**, *italic*, lists, checkboxes, quotes, `code`, tables
 - **Ctrl+/** flips between styled text and raw markdown
 - Fenced code blocks get syntax colours; Enter and Tab keep the indent, closing brackets line up, **Ctrl+E** makes or removes a block, **Ctrl+Shift+C** copies it
+- Open text and source files directly, or start a code file with **Ctrl+Shift+N**. No Markdown fences needed.
 - Paste or drop pictures into a note, drag a corner to resize
 - Find and replace inside a note, search across all notes
 - Arabic and other right-to-left writing: each line runs the way you write it, and search finds Arabic with or without its vowel marks
@@ -50,6 +51,14 @@ build-installer.cmd
 ```
 
 Runs on Windows 10 and 11.
+
+## Open with Sharp
+
+Turn on **Open with Sharp** in Settings to add it to File Explorer's right-click menu for text and code files. On Windows 11, look under **Show more options**. It only affects your account and doesn't change your default editors. Turn it off before moving or deleting `Sharp.exe`.
+
+Press **Ctrl+O** to open a file from Sharp, or click the **<>** button to start a code file. Sharp picks the language from the filename. Use the language menu to switch syntax colours and indentation, or choose **Plain text**.
+
+Files open in their own windows, outside your notes and backups. They don't autosave or run grammar fixes. **Ctrl+S** saves the file; **Ctrl+Shift+S** saves it under another name.
 
 ## Grammar fix
 

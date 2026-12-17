@@ -17,7 +17,7 @@ namespace Sharp
     static class Program
     {
         internal const string Version = "1.2.1";
-        internal const string Repo = "https://github.com/n0tmar/sharp";
+        internal const string Repo = "https://github.com/marotherwise/sharp";
 
         internal static string DataDir;
         internal static string NotesDir;
@@ -54,11 +54,43 @@ namespace Sharp
 
         static System.Threading.Mutex single;
 
+        internal const string NewCode = "--new-code";
+
         [STAThread]
         static void Main(string[] args)
         {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            var files = new List<string>();
             foreach (string a in args)
+            {
                 if (string.Equals(a, "--tray", StringComparison.OrdinalIgnoreCase)) StartInTray = true;
+                else files.Add(a);
+            }
+            // File windows don't participate in the notes mutex or initialize note storage.
+            if (files.Count != 0)
+            {
+                if (files.Count != 1)
+                {
+                    MessageBox.Show("Open one file per Sharp window.", "Sharp");
+                    return;
+                }
+                TextFile file;
+                try { file = files[0] == NewCode ? new TextFile() : TextFile.Open(files[0]); }
+                catch (IOException ex) { OpenError(ex); return; }
+                catch (UnauthorizedAccessException ex) { OpenError(ex); return; }
+                catch (ArgumentException ex) { OpenError(ex); return; }
+                catch (NotSupportedException ex) { OpenError(ex); return; }
+
+                string dir = Environment.GetEnvironmentVariable("SHARP_DATA");
+                if (string.IsNullOrEmpty(dir))
+                    dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Sharp");
+                SettingsPath = Path.Combine(dir, "settings.ini");
+                LoadSettings();
+                Application.Run(new MainForm(file));
+                return;
+            }
+
             bool first;
             ShowMsg = RegisterWindowMessage("Local-Sharp-6f1d2c47-show");
             single = new System.Threading.Mutex(true, "Local\\Sharp-6f1d2c47", out first);
@@ -87,8 +119,6 @@ namespace Sharp
             Pos = savedIndex > 0 ? Ids.IndexOf(savedIndex) : 0;
             if (Pos < 0) Pos = 0;
 
-            Application.EnableVisualStyles();
-            Application.SetCompatibleTextRenderingDefault(false);
             try
             {
                 Application.Run(new MainForm());
@@ -98,6 +128,12 @@ namespace Sharp
                 MessageBox.Show("Sharp could not start.\n\n" + ex.Message, "Sharp",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+        static void OpenError(Exception ex)
+        {
+            MessageBox.Show("Could not open the file.\n\n" + ex.Message, "Sharp",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         static string FindDataDir()
@@ -244,8 +280,9 @@ namespace Sharp
 
         internal static string TitleOf(int id) { return Md.Title(ReadNote(id)); }
 
-        static bool WriteNote(int id, string text, string expected, bool hadFile)
+        static bool WriteNote(int id, string text, string expected, bool hadFile, out bool conflict)
         {
+            conflict = false;
             string path = NoteFile(id);
             string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
@@ -254,7 +291,7 @@ namespace Sharp
                 if (!TryReadNote(id, out current, out exists)) return false;
                 // Changed or created outside Sharp: don't overwrite it. A note whose file is
                 // gone (even the whole data folder) is simply written again.
-                if (exists && (!hadFile || current != expected)) return false;
+                if (exists && (!hadFile || current != expected)) { conflict = true; return false; }
                 if (exists && current == text) return true;
                 Directory.CreateDirectory(NotesDir);
                 File.WriteAllText(tmp, text, Utf8);
@@ -267,10 +304,10 @@ namespace Sharp
             finally { try { File.Delete(tmp); } catch { } }
         }
 
-        internal static bool SaveAt(int index, string md, string expected, bool hadFile)
+        internal static bool SaveAt(int index, string md, string expected, bool hadFile, out bool conflict)
         {
             int id = CurrentId();
-            if (!WriteNote(id, md, expected, hadFile)) return false;
+            if (!WriteNote(id, md, expected, hadFile, out conflict)) return false;
             if (Ids.Count == 0) { Ids.Add(id); Pos = 0; }
             return true;
         }
@@ -325,8 +362,9 @@ namespace Sharp
 
         internal static bool NewNote(string text)
         {
+            bool conflict;
             int next = Ids.Count == 0 ? 1 : Ids[Ids.Count - 1] + 1;
-            if (next <= 0 || !WriteNote(next, text, "", false)) return false;
+            if (next <= 0 || !WriteNote(next, text, "", false, out conflict)) return false;
             Ids.Add(next);
             Pos = Ids.Count - 1;
             return true;

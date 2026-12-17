@@ -93,24 +93,24 @@ namespace Sharp
         {
             string v = ed.Text;
             EnsureStyles();
-            var next = new List<byte>(v.Length + text.Length);
-            for (int k = 0; k < from && k < styles.Count; k++) next.Add(styles[k]);
-            next.AddRange(st);
-            for (int k = to; k < v.Length && k < styles.Count; k++) next.Add(styles[k]);
-
             Freeze();
             popBusy = true;
             loading = true;
             try
             {
+                // Freeze masks native change notifications, so don't depend on TextChanged here.
+                InvalidateFind();
                 ed.Select(from, to - from);
                 ed.SelectedText = text;
-                styles.Clear();
-                styles.AddRange(next);
-                lastText = ed.Text;
+                lastText = liveText = ed.Text;
                 NoteEdit(v, lastText, from, to - from, text.Length);
-                EnsureStyles();
-                imgPos = ScanMarks(lastText);
+                if (file == null)
+                {
+                    styles.RemoveRange(from, to - from);
+                    styles.InsertRange(from, st);
+                    EnsureStyles();
+                    imgPos = ScanMarks(lastText);
+                }
             }
             finally
             {
@@ -125,19 +125,44 @@ namespace Sharp
             ApplyPara(from, text.Length, lastText);
             Thaw();
             ed.Focus();
-            saveTimer.Stop();
-            saveTimer.Start();
-            if (select) UpdatePopover();
+            if (select && file == null) UpdatePopover();
+            EditFinished();
         }
 
-        // A ``` that opens or closes a block changes lines after the text that brought it:
-        // those now in or out of a block where they were not before are restyled.
+        // Walk back over the unchanged suffix. A delimiter swap can turn a later
+        // closing line into code even when every character stays inside a block.
+        static bool FenceRolesChanged(List<Md.Fence> old, int oldEnd, List<Md.Fence> now, int newEnd)
+        {
+            int shift = newEnd - oldEnd;
+            for (int i = old.Count - 1, j = now.Count - 1; ; i--, j--)
+            {
+                bool was = i >= 0 && old[i].Close >= oldEnd;
+                bool isNow = j >= 0 && now[j].Close >= newEnd;
+                if (!was || !isNow) return was != isNow;
+                var a = old[i];
+                var b = now[j];
+                if (a.Closed != b.Closed || a.Close + shift != b.Close) return true;
+                if (a.Open < oldEnd || b.Open < newEnd)
+                    return (a.Open < oldEnd) != (b.Open < newEnd);
+                if (a.Open + shift != b.Open) return true;
+            }
+        }
+
+        // A ``` or ~~~ that opens or closes a block changes lines after the text that
+        // brought it: those now in or out of a block where they were not before are
+        // restyled. A changed delimiter may also leave mask membership alone while
+        // changing later opener/closer roles; then restyle from the edit to the end once.
         void RestyleFenceShift(string before, int from, int to, int ins)
         {
             string t = lastText;
-            fences = CountFences(t);
-            if (!HasFence(t) && !HasFence(before)) return;
-            bool[] was = Md.FenceMask(before), now = FenceFor(t);
+            if (file != null || (!HasFence(t) && !HasFence(before))) return;
+            var old = prevText != null ? OldFences() : Md.Fences(before);
+            if (FenceRolesChanged(old, to, FencesFor(t), from + ins))
+            {
+                StyleRange(from, t.Length - from, t);
+                return;
+            }
+            bool[] was = prevMask ?? Md.FenceMask(before), now = FenceFor(t);
             int shift = ins - (to - from), a = -1, b = -1;
             for (int i = Math.Max(0, from + ins); i < t.Length && i < now.Length; i++)
             {
@@ -274,9 +299,8 @@ namespace Sharp
         {
             EnsureStyles();
             Freeze(true);
-            try { StyleRange(0, styles.Count); ApplyPara(); }
+            try { StyleRange(0, ed.TextLength); ApplyPara(); }
             finally { Thaw(); }
-            fences = CountFences(lastText);
         }
     }
 }

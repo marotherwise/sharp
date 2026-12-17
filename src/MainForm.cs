@@ -93,8 +93,9 @@ namespace Sharp
             public ushort wBorders;
         }
 
-        public MainForm()
+        internal MainForm(TextFile file = null)
         {
+            this.file = file;
             Text = "Sharp";
             BackColor = Theme.Bg;
             StartPosition = FormStartPosition.Manual;
@@ -143,7 +144,7 @@ namespace Sharp
             pop.Relayout();
             Controls.Add(pop);
 
-            find = new FindBar();
+            find = new FindBar(file == null ? "Find in note" : "Find in file");
             find.Changed = delegate { FindRun(true); };
             find.Step = FindStep;
             find.Closed = CloseFind;
@@ -155,21 +156,19 @@ namespace Sharp
             toast = new Toast();
             Controls.Add(toast);
 
-            saveTimer = new Timer();
-            saveTimer.Interval = 200;
-            saveTimer.Tick += delegate { SaveNow(); RefreshDrawer(false); };
-
             ed.TextChanged += OnTextChanged;
             ed.SelectionChanged += OnSelectionChanged;
-            ed.MouseUp += delegate(object o, MouseEventArgs e) { OnEditorClick(e); UpdatePopover(); QueuePicCheck(); };
-            ed.TextChanged += delegate { QueuePicCheck(); };
             ed.KeyDown += delegate(object o, KeyEventArgs e)
             {
                 if (!loadedReadable) return;
                 bool done = false;
-                if (e.KeyCode == Keys.Enter && e.Modifiers == Keys.None) { GrammarOnEnter(ed.SelectionStart); done = TableEnter() || CodeEnter() || ContinueBlock(); }
-                else if (e.KeyCode == Keys.Tab && e.Modifiers == Keys.None) done = TableTab(false) || CodeTab(false);
-                else if (e.KeyCode == Keys.Tab && e.Modifiers == Keys.Shift) done = TableTab(true) || CodeTab(true);
+                if (e.KeyCode == Keys.Enter && e.Modifiers == Keys.None)
+                {
+                    if (file != null) done = IsSource && CodeEnter();
+                    else { GrammarOnEnter(ed.SelectionStart); done = TableEnter() || CodeEnter() || ContinueBlock(); }
+                }
+                else if (e.KeyCode == Keys.Tab && (e.Modifiers == Keys.None || e.Modifiers == Keys.Shift))
+                    done = file != null ? IsSource && CodeTab(e.Shift) : TableTab(e.Shift) || CodeTab(e.Shift);
                 if (done)
                 {
                     e.Handled = true;
@@ -178,22 +177,35 @@ namespace Sharp
             };
             ed.KeyPress += delegate(object o, KeyPressEventArgs e)
             {
-                if (loadedReadable && (e.KeyChar == '}' || e.KeyChar == ']' || e.KeyChar == ')') && CodeCloser(e.KeyChar))
+                if (loadedReadable && (file == null || IsSource) &&
+                    (e.KeyChar == '}' || e.KeyChar == ']' || e.KeyChar == ')') && CodeCloser(e.KeyChar))
                     e.Handled = true;
             };
+            ed.ScrollChanged = delegate { HidePopover(); sb.Sync(); };
+            ed.FindRuns = FindRunsList;
+            ed.VScroll += delegate { sb.Sync(); };
+            ed.TextChanged += delegate { sb.Sync(); };
+            ed.SizeChanged += delegate { sb.Sync(); };
+            ed.WheelZoom = delegate(int dir) { ApplyFont(Program.FontSize + dir, file == null); return true; };
+            Shown += OnShown;
+            Resize += delegate { HidePopover(); LayoutAll(); SetMargins(); if (file == null) QueueRefit(); };
+
+            if (file != null) { SetupFile(); return; }
+
+            saveTimer = new Timer();
+            saveTimer.Interval = 200;
+            saveTimer.Tick += delegate { SaveNow(); RefreshDrawer(false); };
+            ed.MouseUp += delegate(object o, MouseEventArgs e) { OnEditorClick(e); UpdatePopover(); QueuePicCheck(); };
+            ed.TextChanged += delegate { QueuePicCheck(); };
             ed.KeyUp += delegate { UpdatePopover(); };
             ed.KeyPress += delegate { HidePopover(); };
-            ed.ScrollChanged = delegate { HidePopover(); sb.Sync(); };
             ed.LinePx = LinePxAt;
             ed.HiRuns = HighlightRuns;
             ed.Pictures = PicturesIn;
             ed.CodeRuns = CodeSpanRuns;
             ed.FenceBlocks = FencedBlocks;
-            ed.FindRuns = FindRunsList;
             HookGrammar();
-            ed.VScroll += delegate { sb.Sync(); };
-            ed.TextChanged += delegate { sb.Sync(); };
-            ed.SizeChanged += delegate { sb.Sync(); };
+
             // Chrome steps back while typing and returns as soon as the mouse moves.
             ed.KeyPress += delegate(object o, KeyPressEventArgs e) { if (!char.IsControl(e.KeyChar)) bar.Dim(true); };
             ed.MouseMove += delegate { WakeChrome(); };
@@ -202,7 +214,6 @@ namespace Sharp
             MouseMove += delegate { WakeChrome(); };
             host.MouseMove += delegate { WakeChrome(); };
             Deactivate += delegate { bar.Dim(false); };
-            ed.WheelZoom = delegate(int dir) { ApplyFont(Program.FontSize + dir, true); return true; };
             ed.PasteImage = PasteClipboardImage;
             ed.AllowDrop = true;
             ed.DragEnter += delegate(object o, DragEventArgs e) { e.Effect = DroppedImages(e.Data).Count > 0 ? DragDropEffects.Copy : DragDropEffects.None; };
@@ -225,8 +236,6 @@ namespace Sharp
 
             Deactivate += delegate { HidePopover(); };
             FormClosing += OnClosing;
-            Shown += OnShown;
-            Resize += delegate { HidePopover(); LayoutAll(); SetMargins(); QueueRefit(); };
         }
 
         // Set before the first paint so the caption never flashes the default grey.
@@ -237,7 +246,7 @@ namespace Sharp
             // Hide the window from the screen until it has painted once (see OnShown):
             // otherwise the toolbar and editor show white for a moment on start.
             Cloak(true);
-            if (Program.Background || Program.StartInTray) RegisterQuickKey();
+            if (file == null && (Program.Background || Program.StartInTray)) RegisterQuickKey();
         }
 
         protected override void OnHandleDestroyed(EventArgs e)
@@ -248,7 +257,7 @@ namespace Sharp
 
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == 0x0312 && (int)m.WParam == HotId)
+            if (file == null && m.Msg == 0x0312 && (int)m.WParam == HotId)
             {
                 if (Visible && WindowState != FormWindowState.Minimized && GetForegroundWindow() == Handle) HideToTray();
                 else ShowFromTray();

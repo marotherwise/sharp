@@ -145,8 +145,9 @@ namespace Sharp
         internal Action<bool> FormattingChanged;
         internal Action<bool> BackgroundChanged;
         internal Action OpenWelcome;
+        internal Func<bool> SaveBeforeSync;
         FlatButton smaller, larger;
-        Check fmt, copy, quick, gram;
+        Check fmt, copy, quick, explorer, gram;
         FlatButton getGram, dropGram;
 
         TextBox name;
@@ -205,6 +206,11 @@ namespace Sharp
             quick.Checked = Program.Background;
             quick.Changed = delegate { if (BackgroundChanged != null) BackgroundChanged(quick.Checked); Invalidate(); };
             Controls.Add(quick);
+
+            explorer = new Check { AccessibleName = "Open with Sharp in File Explorer" };
+            explorer.Changed = delegate { ExplorerOption(true); };
+            Controls.Add(explorer);
+            ExplorerOption(false);
 
             gram = new Check();
             gram.Checked = Program.GrammarOn;
@@ -287,6 +293,26 @@ namespace Sharp
             OnName();
         }
 
+        void ExplorerOption(bool change)
+        {
+            try
+            {
+                if (change) ExplorerMenu.SetEnabled(explorer.Checked);
+                else explorer.Checked = ExplorerMenu.Enabled;
+                return;
+            }
+            catch (System.Security.SecurityException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (System.IO.IOException) { }
+            if (!change) explorer.Enabled = false;
+            else
+            {
+                explorer.Checked = !explorer.Checked;
+                MessageBox.Show(this, "Windows could not update the File Explorer menu.", "Sharp",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
         void GrammarState()
         {
             bool have = Grammar.Installed, loading = Grammar.Percent >= 0;
@@ -312,8 +338,9 @@ namespace Sharp
 
         // Layout, in 96-dpi units: plain rows first (each switch with one line saying what
         // it does), then the GitHub backup under a single hairline.
-        const int Tall = 54;
-        const int RSize = 14, RFmt = RSize + Row + 4, RCopy = RFmt + Tall, RQuick = RCopy + Tall, RGram = RQuick + Tall,
+        const int Tall = 48;
+        const int RSize = 14, RFmt = RSize + Row + 4, RCopy = RFmt + Tall, RQuick = RCopy + Tall,
+                  RExplorer = RQuick + Tall, RGram = RExplorer + Tall,
                   Split = RGram + Tall + 14,
                   HGit = Split + 20, RRepo = HGit + 22, RPriv = RRepo + Row, RGo = RPriv + Row + 18,
                   RMsg = RGo + 44, RFoot = RMsg + 52;
@@ -354,6 +381,7 @@ namespace Sharp
             fmt.Bounds = SwitchRect(RFmt, Tall);
             copy.Bounds = SwitchRect(RCopy, Tall);
             quick.Bounds = SwitchRect(RQuick, Tall);
+            explorer.Bounds = SwitchRect(RExplorer, Tall);
             gram.Bounds = SwitchRect(RGram, Tall);
             var gr = SwitchRect(RGram, Tall);
             getGram.Bounds = new Rectangle(right - getGram.TextWidth, gr.Y, getGram.TextWidth, gr.Height);
@@ -444,11 +472,18 @@ namespace Sharp
         void StartSync()
         {
             if (busy || gh == null || !gh.Ready || hint.Length > 0 || !NameValid()) return;
+            url = "";
+            link.Visible = false;
+            if (SaveBeforeSync == null || !SaveBeforeSync())
+            {
+                progress = "";
+                error = "Save your edits before backing up.";
+                Invalidate();
+                return;
+            }
             busy = true;
             error = "";
             progress = "Preparing\u2026";
-            url = "";
-            link.Visible = false;
             UpdateEnabled();
             Invalidate();
 
@@ -544,6 +579,7 @@ namespace Sharp
             Option(g, "Show formatting", fmt.Checked ? "Use Ctrl+/ to switch to plain text." : "Show plain text. Press Ctrl+/ to switch.", RFmt);
             Option(g, "Keep formatting when copying", copy.Checked ? "Keep bold text when you paste." : "Paste as plain text in other apps.", RCopy);
             Option(g, "Keep running", quick.Checked ? "Press Ctrl+Alt+N to reopen Sharp." : "Close the window to quit Sharp.", RQuick);
+            Option(g, "Open with Sharp", "Right-click text and code files in File Explorer.", RExplorer);
             Option(g, "Fix spelling and grammar", GrammarNote(), RGram, dropGram.Visible ? 140 : 90);
 
             using (var pen = new Pen(Theme.Hairline))

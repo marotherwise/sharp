@@ -8,20 +8,21 @@ using System.Windows.Forms;
 
 namespace Sharp
 {
-    // Header strip: drawer toggle on the left, two icon buttons on the right.
+    // Header strip: drawer toggle on the left, note actions on the right.
     class TopBar : Control
     {
         internal Action<string> Act;
         internal ToolTip Tip;
-        static readonly string[] Ids = { "img", "set" };
+        static readonly string[] Ids = { "code", "img", "set" };
         static readonly string[] Hints =
         {
+            "New code file (Ctrl+Shift+N)",
             "Insert image",
             "Settings and save options"
         };
-        readonly Rectangle[] rects = new Rectangle[2];
+        readonly Rectangle[] rects = new Rectangle[Ids.Length];
         Rectangle listRect;
-        int hot = -2;   // -2 = nothing, -1 = list toggle, 0..1 = right buttons
+        int hot = -2;   // -2 = nothing, -1 = list toggle, otherwise a right button
         int down = -2;
 
         // Icons fade out while typing and come back when the mouse moves.
@@ -160,7 +161,8 @@ namespace Sharp
                 bool press = (on && down == i);
                 PaintBox(g, r, on, press, s);
                 var fg = Theme.Mix(Theme.Bg, (on || press) ? Theme.Text : Theme.Muted, (on || press) ? 1f : alpha);
-                if (i == 1) Glyph.Sliders(g, r, fg, s);
+                if (Ids[i] == "set") Glyph.Sliders(g, r, fg, s);
+                else if (Ids[i] == "code") Glyph.Code(g, r, fg, s);
                 else Glyph.Picture(g, r, fg, s);
             }
         }

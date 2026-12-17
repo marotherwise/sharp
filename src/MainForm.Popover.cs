@@ -41,6 +41,11 @@ namespace Sharp
         void OnSelectionChanged(object sender, EventArgs e)
         {
             if (loading || popBusy) return;
+            if (frozen == 0 && find != null && find.Visible && !findDirty && !replacingHits)
+            {
+                int selected = SelectedHit();
+                if (selected != hitCur) { hitCur = selected; FindCount(); }
+            }
             if (ed.SelectionLength == 0) { HidePopover(); if (frozen == 0) SetInsertFormat(); return; }
             if (pop.Visible) UpdatePopover();
         }
@@ -231,6 +236,13 @@ namespace Sharp
                 else FindStep((keyData & Keys.Shift) == Keys.Shift ? -1 : 1);
                 return true;
             }
+            if (keyData == (Keys.Control | Keys.O)) { LaunchFile(false); return true; }
+            if (keyData == (Keys.Control | Keys.Shift | Keys.N)) { LaunchFile(true); return true; }
+            if (file != null && (keyData == (Keys.Control | Keys.S) || keyData == (Keys.Control | Keys.Shift | Keys.S)))
+            {
+                SaveFile((keyData & Keys.Shift) != 0);
+                return true;
+            }
             if ((keyData & Keys.Control) == Keys.Control && (keyData & Keys.Alt) == 0)
             {
                 Keys k = keyData & Keys.KeyCode;
@@ -240,6 +252,21 @@ namespace Sharp
                 if (find.ContainsFocus && k != Keys.F && k != Keys.P && k != Keys.N && k != Keys.OemQuestion)
                     return base.ProcessCmdKey(ref msg, keyData);
                 if (k == Keys.F && !shift) { OpenFind(); return true; }
+                if (loadedReadable)
+                {
+                    if (k == Keys.Oemplus || k == Keys.Add) { ApplyFont(Program.FontSize + 1, file == null); return true; }
+                    if (k == Keys.OemMinus || k == Keys.Subtract) { ApplyFont(Program.FontSize - 1, file == null); return true; }
+                    if (k == Keys.D0 || k == Keys.NumPad0) { ApplyFont(15, file == null); return true; }
+                }
+                if (file != null)
+                {
+                    if (k == Keys.V && ed.Focused)
+                    {
+                        if (Clipboard.ContainsText()) ed.SelectedText = Clipboard.GetText();
+                        return true;
+                    }
+                    return base.ProcessCmdKey(ref msg, keyData);
+                }
                 if (k == Keys.F || k == Keys.P) { OpenDrawer(); drawer.FocusSearch(); return true; }
                 if (k == Keys.OemQuestion) { SetFormatting(!Program.Formatting); return true; }
                 if (ed.Focused && !shift && (k == Keys.C || k == Keys.Insert)) { CopySelection(false); return true; }
@@ -261,9 +288,6 @@ namespace Sharp
                 if (k == Keys.L && shift) { ApplyBlock("l"); return true; }
                 if (k == Keys.K) { MakeLink(); return true; }
                 if (k == Keys.Enter) { ToggleTasks(); return true; }
-                if (k == Keys.Oemplus || k == Keys.Add) { ApplyFont(Program.FontSize + 1, true); return true; }
-                if (k == Keys.OemMinus || k == Keys.Subtract) { ApplyFont(Program.FontSize - 1, true); return true; }
-                if (k == Keys.D0 || k == Keys.NumPad0) { ApplyFont(15, true); return true; }
             }
             return base.ProcessCmdKey(ref msg, keyData);
         }

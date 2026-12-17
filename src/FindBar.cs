@@ -23,7 +23,7 @@ namespace Sharp
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, string l);
 
-        internal FindBar()
+        internal FindBar(string cue)
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -31,7 +31,7 @@ namespace Sharp
             BackColor = Theme.Bg;
             TabStop = false;
             Visible = false;
-            Box = MakeBox("Find in note");
+            Box = MakeBox(cue);
             With = MakeBox("Replace with");
             With.Visible = false;
             Box.TextChanged += delegate { if (Changed != null) Changed(Box.Text); };
@@ -97,8 +97,9 @@ namespace Sharp
             }
         }
 
-        Rectangle Field1 { get { return new Rectangle(S(32), S(7), Btn(1).Left - S(70) - S(32), S(28)); } }
-        Rectangle CountRect { get { var f = Field1; return new Rectangle(f.Right + S(6), f.Y, S(62), f.Height); } }
+        const int CountWidth = 86;   // room for "9999 matches" and "9999 of 9999"
+        Rectangle Field1 { get { return new Rectangle(S(32), S(7), Btn(1).Left - S(CountWidth + 8) - S(32), S(28)); } }
+        Rectangle CountRect { get { var f = Field1; return new Rectangle(f.Right + S(6), f.Y, S(CountWidth), f.Height); } }
         Rectangle Field2 { get { return new Rectangle(S(32), S(43), Btn(4).Left - S(8) - S(32), S(28)); } }
 
         internal void Relayout()

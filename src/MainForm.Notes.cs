@@ -25,6 +25,7 @@ namespace Sharp
             CloseDrawer();
             if (id == "amin") { ApplyFont(Program.FontSize - 1, true); ed.Focus(); }
             else if (id == "aplus") { ApplyFont(Program.FontSize + 1, true); ed.Focus(); }
+            else if (id == "code") LaunchFile(true);
             else if (id == "img") { ed.Focus(); PickImage(); }
             else if (id == "set")
             {
@@ -34,6 +35,7 @@ namespace Sharp
                     dlg.FormattingChanged = SetFormatting;
                     dlg.BackgroundChanged = ApplyBackground;
                     dlg.OpenWelcome = delegate { dlg.Close(); AddNote(Program.WelcomeText()); };
+                    dlg.SaveBeforeSync = SaveNow;
                     dlg.ShowDialog(this);
                 }
                 ed.Focus();
@@ -85,6 +87,11 @@ namespace Sharp
         {
             if (!SaveNow()) return;
             if (!Program.NewNote(text)) { Notify("Could not create a new note."); return; }
+            OpenNewNote();
+        }
+
+        void OpenNewNote()
+        {
             drawer.ClearSearch();
             Program.SaveSettings(CurrentBounds());
             LoadNote(Program.Pos, true);
@@ -160,8 +167,7 @@ namespace Sharp
             Freeze();
             loading = true;
             HidePopover();
-            lastFix = null;
-            checkGen++;   // fixes still on their way belong to the note before
+            ResetGrammarState();
             loadedReadable = Program.TryReadNote(Program.CurrentId(), out loadedDisk, out loadedExists);
             string md = loadedReadable ? loadedDisk : "";
             ed.ReadOnly = !loadedReadable;
@@ -228,7 +234,8 @@ namespace Sharp
             styles.AddRange(st);
             while (styles.Count < text.Length) styles.Add(0);
             if (styles.Count > text.Length) styles.RemoveRange(text.Length, styles.Count - text.Length);
-            lastText = text;
+            InvalidateFind();
+            lastText = liveText = text;
             ed.Text = text;
             ed.Select(ed.TextLength, 0);
             EnsureStyles();
@@ -311,6 +318,7 @@ namespace Sharp
         {
             loading = true;
             HidePopover();
+            ResetGrammarState();
             styles.Clear();
             imgRefs.Clear();
             imgPos.Clear();
@@ -318,7 +326,8 @@ namespace Sharp
             loadedExists = false;
             ed.ReadOnly = false;
             loadedDisk = editorBaseline = "";
-            lastText = "";
+            InvalidateFind();
+            lastText = liveText = "";
             ed.Text = "";
             ed.Select(0, 0);
             loading = false;
@@ -329,27 +338,37 @@ namespace Sharp
             Darkify();
             SetMargins();
             ed.Focus();
+            RefreshFindIfDirty();
         }
 
         void OnTextChanged(object sender, EventArgs e)
         {
+            InvalidateFind();
             if (loading) return;
             editLen = -1;
             SyncStyles();
             if (editLen >= 0)
             {
-                // A new or removed ``` changes every line after it; anything else only
-                // restyles the lines the edit touched.
-                // lastText is the text SyncStyles just read: nothing below reads it again.
-                if (editFence != fences) { fences = editFence; StyleRange(editAt, lastText.Length, lastText); }
-                else StyleRange(editAt, editLen, lastText);
-                if (lastText.IndexOf('\n', Math.Min(editAt, lastText.Length)) != -1 && editLen > 0 &&
-                    lastText.Substring(editAt, Math.Min(editLen, lastText.Length - editAt)).IndexOf('\n') >= 0)
-                    ApplyPara(editAt, editLen, lastText);
+                // Capture NoteEdit's pre-edit values before styling changes anything.
+                string prev = prevText;
+                int at = editAt, len = editLen, del = prevDel;
+                StyleRange(at, len, lastText);
+                if (prev != null) RestyleFenceShift(prev, at, at + del, len);
+                if (len > 0 && lastText.IndexOf('\n', at, len) >= 0) ApplyPara(at, len, lastText);
                 SetInsertFormat(lastText);
             }
-            saveTimer.Stop();
-            saveTimer.Start();
+            EditFinished();
+        }
+
+        void EditFinished()
+        {
+            if (file == null)
+            {
+                saveTimer.Stop();
+                saveTimer.Start();
+            }
+            else if (fileDirty != (lastText != editorBaseline)) UpdateFileCaption();
+            RefreshFindIfDirty();
         }
 
         bool SaveNow()
@@ -358,8 +377,16 @@ namespace Sharp
             if (loading || !loadedReadable) return true;
             string md = CurrentMarkdown();
             if (md == editorBaseline) return true;
-            if (!Program.SaveAt(Program.Pos + 1, md, loadedDisk, loadedExists))
+            bool conflict;
+            if (!Program.SaveAt(Program.Pos + 1, md, loadedDisk, loadedExists, out conflict))
             {
+                if (conflict)
+                {
+                    int originalId = Program.CurrentId();
+                    Notify("Note changed on disk.", "Save copy",
+                        delegate { SaveConflictCopy(originalId); }, 10);
+                    return false;
+                }
                 Notify("Could not save. Your edits are still open.", "Retry", delegate { SaveNow(); }, 10);
                 return false;
             }
@@ -369,16 +396,33 @@ namespace Sharp
             return true;
         }
 
+        // The file changed outside Sharp: keep the writer's buffer by saving it as a new
+        // note. Nothing from the cancelled navigation is replayed afterwards.
+        void SaveConflictCopy(int originalId)
+        {
+            if (Program.CurrentId() != originalId || !loadedReadable) return;
+            string md = CurrentMarkdown();
+            if (md == editorBaseline) return;
+            // The conflict already established that the implicit 1.md belongs to someone else.
+            if (Program.Ids.Count == 0) Program.Ids.Add(originalId);
+            if (!Program.NewNote(md)) { Notify("Could not create a new note."); return; }
+            titles.Remove(originalId);
+            entryGen.Remove(originalId);
+            OpenNewNote();
+            Notify("Saved edits as a new note.");
+        }
+
         // The drawer's title, preview and search text each parse the whole note: on a long
         // note that took longer than the save itself, every pause in typing. They are
         // worked out off the UI thread; the drawer keeps the old ones until they arrive.
         readonly Dictionary<int, int> entryGen = new Dictionary<int, int>();
+        int nextEntryGen;
 
         void UpdateEntry(int id, string md)
         {
-            int gen;
-            entryGen.TryGetValue(id, out gen);
-            entryGen[id] = ++gen;
+            // Removing a stale entry must not let an old worker match a later save of this id.
+            int gen = ++nextEntryGen;
+            entryGen[id] = gen;
             Task.Run(() => EntryFor(id, md)).ContinueWith(done =>
             {
                 if (done.IsFaulted || IsDisposed) return;

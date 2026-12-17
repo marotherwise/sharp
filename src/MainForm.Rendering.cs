@@ -11,6 +11,7 @@ namespace Sharp
     {
         void EnsureStyles()
         {
+            if (file != null) return;
             int n = ed.TextLength;
             while (styles.Count < n) styles.Add(0);
             while (styles.Count > n) styles.RemoveAt(styles.Count - 1);
@@ -20,7 +21,7 @@ namespace Sharp
         {
             string now = ed.Text;
             if (now == lastText) return;
-            if (styles.Count != lastText.Length) EnsureStyles();
+            if (file == null && styles.Count != lastText.Length) EnsureStyles();
 
             int maxP = Math.Min(lastText.Length, now.Length);
             int p = 0;
@@ -30,6 +31,20 @@ namespace Sharp
 
             int del = lastText.Length - p - suffix;
             int ins = now.Length - p - suffix;
+            if (file == null)
+            {
+                SyncNoteStyles(now, p, del, ins);
+                CheckRestoredFix(lastText, now);
+                SyncImagePositions(p, del, ins, now);
+            }
+            NoteEdit(lastText, now, p, del, ins);
+            lastText = now;
+            editAt = p;
+            editLen = ins;
+        }
+
+        void SyncNoteStyles(string now, int p, int del, int ins)
+        {
             byte inherit = (p > 0 && p - 1 < styles.Count && lastText[p - 1] != '\n')
                 ? (byte)(styles[p - 1] & ~Md.Pic) : (byte)0;
 
@@ -44,31 +59,10 @@ namespace Sharp
                 }
                 styles.InsertRange(p, added);
             }
-            NoteEdit(lastText, now, p, del, ins);
-            lastText = now;
             EnsureStyles();
-            SyncImagePositions(p, del, ins, now);
-            editAt = p;
-            editLen = ins;
-            editFence = CountFences(now);
         }
 
-        int editAt, editLen, editFence = -1, fences;
-
-        static int CountFences(string t)
-        {
-            int n = 0, ls = 0;
-            while (ls < t.Length)
-            {
-                int k = ls;
-                while (k < t.Length && (t[k] == ' ' || t[k] == '\t')) k++;
-                if (k + 2 < t.Length && t[k] == '`' && t[k + 1] == '`' && t[k + 2] == '`') n++;
-                int le = t.IndexOf('\n', ls);
-                if (le < 0) break;
-                ls = le + 1;
-            }
-            return n;
-        }
+        int editAt, editLen;
 
         // Block syntax stays in the text (so it round-trips as typed) and is drawn quiet:
         // markers faint, headings larger, tasks with a live checkbox, quotes muted, code
@@ -81,7 +75,7 @@ namespace Sharp
         static readonly Regex RuleRe = new Regex(@"^[ \t]*([-*_])([ \t]*\1){2,}[ \t]*$", RegexOptions.Compiled);
         static readonly Regex LinkRe = new Regex(@"\[([^\]\n]+)\]\(([^)\s]+)\)|(https?://[^\s)\]>]+)", RegexOptions.Compiled);
 
-        enum Blk { Text, H1, H2, H3, Bullet, Ordered, Task, TaskDone, Quote, Rule, Fence, FenceBody, Table, TableSep }
+        enum Blk { Text, H1, H2, H3, Bullet, Ordered, Task, TaskDone, Quote, Rule, Fence, Code, Table, TableSep }
 
         class LineInfo
         {
@@ -107,10 +101,12 @@ namespace Sharp
         string pxText;
         bool[] pxFence;
 
-        // The fence mask of t, worked out once per version of the text: typing, painting
-        // and line sizes all ask for it.
+        static readonly bool[] NoFlags = new bool[0];
+
+        // The fence mask of t, worked out once per version of a note. Files are literal.
         bool[] FenceFor(string t)
         {
+            if (file != null) return NoFlags;
             if (!ReferenceEquals(pxText, t)) { pxText = t; pxFence = Md.FenceMask(t); }
             return pxFence;
         }
@@ -138,7 +134,7 @@ namespace Sharp
             var r = new List<int>();
             if (raw) return r;
             string t = lastText ?? "";
-            if (t.IndexOf("```", StringComparison.Ordinal) < 0) return r;
+            if (!HasFence(t)) return r;
             var f = FenceFor(t);
             int n = Math.Min(Math.Min(f.Length, t.Length), v.B);
             for (int i = v.A; i < n; i++)
@@ -193,14 +189,22 @@ namespace Sharp
         LineInfo Analyze(string t, int ls, int le, bool[] fence)
         {
             var li = new LineInfo();
+            if (file != null)
+            {
+                li.Kind = IsSource ? Blk.Code : Blk.Text;
+                li.LinkText = li.LinkSyntax = NoFlags;
+                return li;
+            }
             string line = t.Substring(ls, le - ls).Replace(Md.Mark, ' ');
             int n = line.Length;
             li.LinkText = new bool[n];
             li.LinkSyntax = new bool[n];
             if (ls < fence.Length && fence[ls])
             {
-                string tr = line.TrimStart();
-                li.Kind = tr.StartsWith("```") ? Blk.Fence : Blk.FenceBody;
+                var fs = FencesFor(t);
+                int b = LastOpeningAt(fs, ls);
+                li.Kind = b >= 0 && (fs[b].Open == ls || (fs[b].Closed && fs[b].Close == ls))
+                    ? Blk.Fence : Blk.Code;
                 return li;
             }
             // Raw markdown: every line is plain text.
@@ -270,7 +274,7 @@ namespace Sharp
             {
                 case Blk.Fence:
                     f.Fore = Theme.Faint; return f;           // block panel is drawn by the editor
-                case Blk.FenceBody:
+                case Blk.Code:
                     if (li.Kinds == null) { f.Fore = Theme.Accent; return f; }
                     byte kind = i < li.Kinds.Length ? li.Kinds[i] : Code.Plain;
                     f.Fore = CodeColor(kind);
@@ -461,7 +465,7 @@ namespace Sharp
         {
             if (Bidi.IsRtl(c)) return true;
             if (!rtlLine || Bidi.IsLtrLetter(c)) return false;
-            if ((st & Md.Code) != 0 || li.Kind == Blk.Fence || li.Kind == Blk.FenceBody) return false;
+            if ((st & Md.Code) != 0 || li.Kind == Blk.Fence || li.Kind == Blk.Code) return false;
             return true;
         }
 
@@ -471,7 +475,7 @@ namespace Sharp
         // left to right.
         bool LineRtl(string t, int ls, int le, bool[] fence, bool above)
         {
-            if (ls < fence.Length && fence[ls]) return false;
+            if (IsSource || (ls < fence.Length && fence[ls])) return false;
             for (int k = ls; k < le; k++)
                 if (t[k] == Md.Mark || (k < styles.Count && (styles[k] & Md.Pic) != 0)) return false;
             int d = Bidi.LineDir(t, ls, le);
@@ -540,7 +544,7 @@ namespace Sharp
             int ls = start == 0 ? 0 : t.LastIndexOf('\n', start - 1) + 1;
             // One line back too: a table header turns bold when the |---| line under it
             // is typed.
-            if (ls > 0) ls = ls >= 2 ? t.LastIndexOf('\n', ls - 2) + 1 : 0;
+            if (file == null && ls > 0) ls = ls >= 2 ? t.LastIndexOf('\n', ls - 2) + 1 : 0;
             int stop = t.IndexOf('\n', end);
             if (stop < 0) stop = t.Length;
             bool[] fence = FenceFor(t);
@@ -552,7 +556,7 @@ namespace Sharp
             try
             {
                 Known k = many ? ReadKnown(t, start, end) : null;
-                bool rtl = RtlAbove(t, ls, fence);
+                bool rtl = !IsSource && RtlAbove(t, ls, fence);
                 var cur = new CodeCursor();
                 int recolourTo = -1;
                 while (ls <= stop && ls <= t.Length)
@@ -560,7 +564,7 @@ namespace Sharp
                     int le = t.IndexOf('\n', ls);
                     if (le < 0) le = t.Length;
                     var li = Analyze(t, ls, le, fence);
-                    if (li.Kind == Blk.FenceBody) li.Kinds = CodeKinds(t, ls, le, cur);
+                    if (li.Kind == Blk.Code) li.Kinds = CodeKinds(t, ls, le, cur);
                     else if (li.Kind == Blk.Fence) recolourTo = Math.Max(recolourTo, RecolourTo(t, ls));
                     rtl = LineRtl(t, ls, le, fence, rtl);
                     SetDirection(ls, rtl, k);
@@ -571,7 +575,7 @@ namespace Sharp
                 if (ls >= 0) ls = RunOnCode(t, ls, recolourTo, cur, fence, many);
                 // Lines below with no letters of their own (blank lines, a lone "- ")
                 // follow the direction the edit may just have changed.
-                for (int n = 0; n < 50 && ls >= 0 && ls <= t.Length; n++)
+                for (int n = 0; !IsSource && n < 50 && ls >= 0 && ls <= t.Length; n++)
                 {
                     int le = t.IndexOf('\n', ls);
                     if (le < 0) le = t.Length;
@@ -598,7 +602,7 @@ namespace Sharp
             for (int p = ls; p <= le && p < t.Length; p++)
             {
                 byte st = p < styles.Count ? styles[p] : (byte)0;
-                bool skip = (st & Md.Pic) != 0 || t[p] == Md.Mark;
+                bool skip = file == null && ((st & Md.Pic) != 0 || t[p] == Md.Mark);
                 if (skip)
                 {
                     if (runStart >= 0) { Put(runStart, p, run, k); runStart = -1; }
@@ -639,9 +643,8 @@ namespace Sharp
             return fbList;
         }
 
-        // The block that x is in (its opening line or body, not its closing line); -1 for
-        // none.
-        static int BlockAt(List<Md.Fence> fs, int x)
+        // The last block whose opening line starts at or before x; -1 for none.
+        static int LastOpeningAt(List<Md.Fence> fs, int x)
         {
             int lo = 0, hi = fs.Count - 1, b = -1;
             while (lo <= hi)
@@ -650,6 +653,14 @@ namespace Sharp
                 if (fs[mid].Open <= x) { b = mid; lo = mid + 1; }
                 else hi = mid - 1;
             }
+            return b;
+        }
+
+        // The block that x is in (its opening line or body, not its closing line); -1 for
+        // none.
+        static int BlockAt(List<Md.Fence> fs, int x)
+        {
+            int b = LastOpeningAt(fs, x);
             return b >= 0 && x < fs[b].Close ? b : -1;
         }
 
@@ -671,15 +682,16 @@ namespace Sharp
         // read from the top of the block.
         byte[] CodeKinds(string t, int ls, int le, CodeCursor cur)
         {
-            var fs = FencesFor(t);
-            int b = BlockAt(fs, ls);
-            if (b < 0 || ls < fs[b].Body) { cur.Next = -1; cur.Block = -1; return null; }
+            var fs = file == null ? FencesFor(t) : null;
+            int b = fs == null ? 0 : BodyBlockAt(fs, ls);
+            if (b < 0) { cur.Next = -1; cur.Block = -1; return null; }
             if (cur.Next != ls || cur.Block != b)
             {
                 cur.Block = b;
-                cur.Lang = Code.Find(fs[b].Info);
+                cur.Lang = Code.Find(fs == null ? file.Type.Syntax : fs[b].Info);
                 if (cur.Lang == null) cur.State = Code.Normal;
                 else if (ReferenceEquals(memoText, t) && memoLine == ls && memoBlock == b) cur.State = memoState;
+                else if (file != null) cur.State = SourceState(cur.Lang, t, ls);
                 else cur.State = Code.Skip(cur.Lang, t, fs[b].Body, ls, Code.Normal);
             }
             cur.Next = le + 1;
@@ -690,11 +702,24 @@ namespace Sharp
             return kinds;
         }
 
+        // Keep the scanner state at the start of the active line. Edits there don't
+        // change its incoming state, even in a multi-line string or comment.
+        int sourceLine, sourceState;
+
+        int SourceState(Code.Lang lang, string t, int ls)
+        {
+            if (ls < sourceLine) sourceLine = sourceState = 0;
+            sourceState = Code.Skip(lang, t, sourceLine, ls, sourceState);
+            sourceLine = ls;
+            return sourceState;
+        }
+
         // The last edit, so a restyle can tell how lines after it looked before: the text
         // before (prevText) and after it (prevNew), and the span replaced.
         string prevText, prevNew;
         int prevAt, prevDel, prevIns;
         List<Md.Fence> prevFences;
+        bool[] prevMask;
 
         void NoteEdit(string before, string after, int at, int del, int ins)
         {
@@ -702,7 +727,9 @@ namespace Sharp
             prevText = fits ? before : null;
             prevNew = fits ? after : null;
             prevAt = at; prevDel = del; prevIns = ins;
-            prevFences = null;
+            if (at < sourceLine) sourceLine = sourceState = 0;
+            prevFences = ReferenceEquals(before, fbText) ? fbList : null;
+            prevMask = ReferenceEquals(before, pxText) ? pxFence : null;
         }
 
         // Where the line start x of t was before the last edit; -1 when it is new text, or
@@ -745,6 +772,9 @@ namespace Sharp
         {
             int ox = OldOffset(t, x);
             if (ox < 0) return -1;
+            if (file != null)
+                return sourceLine <= prevAt ? Code.Skip(lang, prevText, sourceLine, ox, sourceState)
+                                            : Code.Skip(lang, prevText, 0, ox, Code.Normal);
             var old = OldFences();
             int b = BlockAt(old, ox);
             if (b < 0 || ox < old[b].Body || Code.Find(old[b].Info) != lang) return -1;
@@ -757,13 +787,13 @@ namespace Sharp
         // Returns the line start the pass stopped at, -1 at the end of the text.
         int RunOnCode(string t, int ls, int recolourTo, CodeCursor cur, bool[] fence, bool many)
         {
-            var fs = FencesFor(t);
+            var fs = file == null ? FencesFor(t) : null;
             int old = -2, n = 0;
             while (ls < t.Length)
             {
                 if (ls >= recolourTo)
                 {
-                    if (cur.Next != ls || cur.Lang == null || ls >= fs[cur.Block].Close) break;
+                    if (cur.Next != ls || cur.Lang == null || (fs != null && ls >= fs[cur.Block].Close)) break;
                     if (prevText == null || !ReferenceEquals(t, prevNew)) break;
                     if (old == -2) old = OldState(t, ls, cur.Lang);
                     if (old == cur.State) break;
@@ -773,7 +803,7 @@ namespace Sharp
                 int le = t.IndexOf('\n', ls);
                 if (le < 0) le = t.Length;
                 var li = Analyze(t, ls, le, fence);
-                if (li.Kind == Blk.FenceBody)
+                if (li.Kind == Blk.Code)
                 {
                     li.Kinds = CodeKinds(t, ls, le, cur);
                     if (old >= 0 && cur.Lang != null) old = Code.Line(cur.Lang, t, ls, le, old, null);
@@ -814,7 +844,7 @@ namespace Sharp
             var li = Analyze(t, ls, le, fence);
             byte st = (c > 0 && c - 1 < styles.Count && t[c - 1] != '\n') ? (byte)(styles[c - 1] & ~Md.Pic) : (byte)0;
             int i = Math.Max(c - ls, li.Marker);
-            if (li.Kind == Blk.FenceBody)
+            if (li.Kind == Blk.Code)
             {
                 // In code the next letter most likely carries on the word before it.
                 li.Kinds = CodeKinds(t, ls, le, new CodeCursor());
@@ -822,8 +852,8 @@ namespace Sharp
             }
             var f = FormatFor(li, i, st);
             // On a right-to-left line the next letter is most likely Arabic too.
-            bool rtl = LineRtl(t, ls, le, fence, RtlAbove(t, ls, fence)) && (st & Md.Code) == 0 &&
-                       li.Kind != Blk.Fence && li.Kind != Blk.FenceBody;
+            bool rtl = li.Kind != Blk.Fence && li.Kind != Blk.Code && (st & Md.Code) == 0 &&
+                       LineRtl(t, ls, le, fence, RtlAbove(t, ls, fence));
             f.Rtl = rtl;
             try { SetSelFormat(f); }
             catch { }

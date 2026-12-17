@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace Sharp
 {
-    // Writing code in a ``` block: Enter keeps the indent, Tab and Shift+Tab indent and
+    // Writing code in a source file or a ``` block: Enter keeps the indent, Tab and Shift+Tab indent and
     // outdent, a closing bracket finds its level, Ctrl+E turns lines into a block and
     // Ctrl+Shift+C copies one.
     partial class MainForm
@@ -15,6 +15,24 @@ namespace Sharp
         {
             int b = BlockAt(fs, ls);
             return b >= 0 && ls >= fs[b].Body ? b : -1;
+        }
+
+        // A source file has no delimiter lines. The empty last line is editable too.
+        bool CodeAt(string t, int ls, out Md.Fence region)
+        {
+            if (file != null)
+            {
+                region = new Md.Fence { Open = -1, Body = 0, Close = t.Length, Info = file.Type.Syntax };
+                return IsSource;
+            }
+            if (HasFence(t))
+            {
+                var blocks = FencesFor(t);
+                int i = BlockAt(blocks, ls);
+                if (i >= 0) { region = blocks[i]; return true; }
+            }
+            region = new Md.Fence();
+            return false;
         }
 
         static int IndentOf(string t, int ls)
@@ -65,11 +83,8 @@ namespace Sharp
             int ls = LineStart(t, c);
             int le = t.IndexOf('\n', c);
             if (le < 0) le = t.Length;
-            if (t.IndexOf("```", StringComparison.Ordinal) < 0 && t.IndexOf("~~~", StringComparison.Ordinal) < 0) return false;
-            var fs = Md.Fences(t);
-            int b = BlockAt(fs, ls);
-            if (b < 0) return false;
-            var f = fs[b];
+            Md.Fence f;
+            if (!CodeAt(t, ls, out f)) return false;
             string ind = t.Substring(ls, Math.Min(IndentOf(t, ls), c - ls));
             if (ls == f.Open)
             {
@@ -115,17 +130,14 @@ namespace Sharp
             if (ed.ReadOnly) return false;
             string t = ed.Text;
             int a = ed.SelectionStart, l = ed.SelectionLength, b = Math.Min(a + l, t.Length);
-            if (t.IndexOf("```", StringComparison.Ordinal) < 0 && t.IndexOf("~~~", StringComparison.Ordinal) < 0) return false;
             int ls = LineStart(t, a);
-            var fs = Md.Fences(t);
-            int bi = BodyBlockAt(fs, ls);
-            if (bi < 0) return false;
-            var f = fs[bi];
+            Md.Fence f;
+            if (!CodeAt(t, ls, out f) || ls < f.Body) return false;
             int lastLs = LineStart(t, l > 0 && t[b - 1] == '\n' ? b - 1 : b);
-            if (lastLs >= f.Close) return false;
+            if (file == null && lastLs >= f.Close) return false;
             int le = t.IndexOf('\n', lastLs);
             if (le < 0) le = t.Length;
-            if (HasPictures(t, ls, le)) return false;
+            if (file == null && HasPictures(t, ls, le)) return false;
             string unit = IndentUnit(t, f);
             bool multi = lastLs > ls;
             if (!back && !multi)
@@ -166,12 +178,11 @@ namespace Sharp
             int c = ed.SelectionStart;
             int ls = LineStart(t, c);
             if (c == ls || IndentOf(t, ls) < c - ls) return false;
-            var fs = Md.Fences(t);
-            int b = BodyBlockAt(fs, ls);
-            if (b < 0) return false;
+            Md.Fence f;
+            if (!CodeAt(t, ls, out f) || ls < f.Body) return false;
             char open = ch == '}' ? '{' : ch == ']' ? '[' : '(';
             int depth = 0, at = -1;
-            for (int k = ls - 1; k >= fs[b].Body; k--)
+            for (int k = ls - 1; k >= f.Body; k--)
             {
                 if (t[k] == ch) depth++;
                 else if (t[k] == open) { if (depth == 0) { at = k; break; } depth--; }

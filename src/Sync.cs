@@ -23,6 +23,7 @@ namespace Sharp
         {
             internal int Exit;
             internal string Text = "";
+            internal string Stdout = "", Stderr = "";
             internal bool TimedOut;
         }
 
@@ -83,7 +84,8 @@ namespace Sharp
 
         internal static Out Run(string exe, string workDir, int timeoutMs, params string[] args)
         {
-            var sb = new StringBuilder();
+            var outSb = new StringBuilder();
+            var errSb = new StringBuilder();
             var psi = new ProcessStartInfo();
             psi.FileName = exe;
             var a = new StringBuilder();
@@ -110,31 +112,31 @@ namespace Sharp
             }
             catch { }
 
-            var p = new Process();
-            p.StartInfo = psi;
-            p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+            using (var p = new Process { StartInfo = psi })
             {
-                if (e.Data == null) return;
-                lock (sb) sb.AppendLine(e.Data);
-            };
-            p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
-            {
-                if (e.Data == null) return;
-                lock (sb) sb.AppendLine(e.Data);
-            };
-            try { p.Start(); }
-            catch (Exception ex) { return new Out { Exit = -1, Text = ex.Message }; }
-            p.BeginOutputReadLine();
-            p.BeginErrorReadLine();
-            bool exited = p.WaitForExit(timeoutMs);
-            if (!exited)
-            {
-                try { p.Kill(); } catch { }
-                try { p.WaitForExit(2000); } catch { }
-                lock (sb) return new Out { Exit = -2, Text = "Timed out after " + (timeoutMs / 1000) + "s", TimedOut = true };
+                p.OutputDataReceived += delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null) outSb.AppendLine(e.Data);
+                };
+                p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data != null) errSb.AppendLine(e.Data);
+                };
+                try { p.Start(); }
+                catch (Exception ex) { return new Out { Exit = -1, Text = ex.Message }; }
+                p.BeginOutputReadLine();
+                p.BeginErrorReadLine();
+                if (!p.WaitForExit(timeoutMs))
+                {
+                    try { p.Kill(); } catch { }
+                    try { p.WaitForExit(2000); } catch { }
+                    return new Out { Exit = -2, Text = "Timed out after " + (timeoutMs / 1000) + "s", TimedOut = true };
+                }
+                p.WaitForExit();   // drain both async readers before inspecting their buffers
+                string stdout = outSb.ToString().Trim(), stderr = errSb.ToString().Trim();
+                string text = stderr.Length == 0 ? stdout : stdout.Length == 0 ? stderr : stdout + "\n" + stderr;
+                return new Out { Exit = p.ExitCode, Stdout = stdout, Stderr = stderr, Text = text };
             }
-            p.WaitForExit(3000);
-            lock (sb) return new Out { Exit = p.ExitCode, Text = sb.ToString().Trim() };
         }
 
         internal static Gh Probe()
@@ -219,9 +221,9 @@ namespace Sharp
                 var init = Run(g.GitPath, root, 60000, "init", "-b", "main");
                 if (init.Exit != 0) return Fail(Fmt("git init", init));
             }
-            if (Run(g.GitPath, root, 20000, "config", "--get", "user.name").Text.Trim().Length == 0)
+            if (Run(g.GitPath, root, 20000, "config", "--get", "user.name").Stdout.Length == 0)
                 Run(g.GitPath, root, 20000, "config", "user.name", g.Login);
-            if (Run(g.GitPath, root, 20000, "config", "--get", "user.email").Text.Trim().Length == 0)
+            if (Run(g.GitPath, root, 20000, "config", "--get", "user.email").Stdout.Length == 0)
                 Run(g.GitPath, root, 20000, "config", "user.email", g.Login + "@users.noreply.github.com");
             Run(g.GitPath, root, 20000, "config", "credential.helper", "!gh auth git-credential");
 
@@ -230,8 +232,8 @@ namespace Sharp
             // silently pushing to the previous repository.
             string slug = g.Login + "/" + repo;
             var origin = Run(g.GitPath, root, 20000, "remote", "get-url", "origin");
-            bool hasOrigin = origin.Exit == 0 && origin.Text.Trim().Length > 0;
-            if (hasOrigin && !SameRepo(origin.Text.Trim(), slug))
+            bool hasOrigin = origin.Exit == 0 && origin.Stdout.Length > 0;
+            if (hasOrigin && !SameRepo(origin.Stdout, slug))
             {
                 var rm = Run(g.GitPath, root, 20000, "remote", "remove", "origin");
                 if (rm.Exit != 0) return Fail(Fmt("git remote remove", rm));
@@ -257,14 +259,14 @@ namespace Sharp
             var vis = Run(g.GhPath, root, 60000, "repo", "view", slug, "--json", "visibility", "-q", ".visibility");
             if (vis.Exit != 0) return Fail(Fmt("Verify repository visibility", vis));
             string want = priv ? "PRIVATE" : "PUBLIC";
-            if (!string.Equals(vis.Text.Trim(), want, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(vis.Stdout, want, StringComparison.OrdinalIgnoreCase))
                 return Fail("Your Private setting does not match GitHub. No notes were sent.");
 
             step("Checking the backup on GitHub\u2026");
             var fetch = Run(g.GitPath, root, 120000, "fetch", "origin");
             if (fetch.Exit != 0) return Fail(Fmt("git fetch", fetch));
             var tip = Run(g.GitPath, root, 20000, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/main");
-            string remoteTip = tip.Exit == 0 ? tip.Text.Trim() : "";
+            string remoteTip = tip.Exit == 0 ? tip.Stdout : "";
             if (remoteTip.Length > 0 &&
                 Run(g.GitPath, root, 20000, "merge-base", "--is-ancestor", remoteTip, "HEAD").Exit != 0)
                 return Fail("This GitHub backup already has changes Sharp does not have. No notes were overwritten.");
@@ -278,14 +280,19 @@ namespace Sharp
             if (add.Exit != 0) return Fail(Fmt("git add", add));
 
             var st = Run(g.GitPath, root, 60000, "status", "--porcelain");
-            bool changed = st.Exit == 0 && st.Text.Trim().Length > 0;
-            if (changed)
+            if (st.Exit != 0) return Fail(Fmt("git status", st));
+            if (st.Stdout.Length > 0)
             {
                 step("Saving changes for the backup\u2026");
                 var commit = Run(g.GitPath, root, 60000, "commit", "-m",
                     "notes: sync " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
                 if (commit.Exit != 0) return Fail(Fmt("git commit", commit));
             }
+
+            // Compare the commit actually being pushed with what the remote had before.
+            var head = Run(g.GitPath, root, 20000, "rev-parse", "--verify", "HEAD");
+            if (head.Exit != 0 || head.Stdout.Length == 0) return Fail(Fmt("git rev-parse", head));
+            bool upToDate = head.Stdout == remoteTip;
 
             step("Sending notes to GitHub\u2026");
             var push = Run(g.GitPath, root, 120000, "push", "-u", "origin", "main");
@@ -294,8 +301,7 @@ namespace Sharp
             var ok = new Result();
             ok.Ok = true;
             ok.Url = "https://github.com/" + g.Login + "/" + repo;
-            ok.Message = "Backed up " + count + (count == 1 ? " note" : " notes");
-            if (!changed) ok.Message = "Already up to date";
+            ok.Message = upToDate ? "Already up to date" : "Backed up " + count + (count == 1 ? " note" : " notes");
             return ok;
         }
 

@@ -14,6 +14,12 @@ Start typing. Sharp saves your notes on your PC as Markdown files. You do not ne
 - In a code block, **Enter** and **Tab** keep the indentation. **Ctrl+E** makes lines into a code block or back.
 - Write in Arabic, Hebrew or another right-to-left language, and each line runs the way you write it.
 
+## Work with text and code files
+
+- Use **Ctrl+O** to open a file or **Ctrl+Shift+N** to start a code file. Pick the language at the top left.
+- Turn on **Open with Sharp** in Settings to open text and code files from File Explorer's right-click menu.
+- Files stay separate from notes. Press **Ctrl+S** to save or **Ctrl+Shift+S** to save as another file.
+
 ## Find and save your notes
 
 - **Ctrl+N** starts a new note.

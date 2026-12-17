@@ -6,6 +6,26 @@ namespace Sharp
 {
     partial class MainForm
     {
+        bool findDirty, replacingHits;
+
+        void InvalidateFind()
+        {
+            if (findDirty || find == null || !find.Visible) return;
+            findDirty = true;
+            hits.Clear();
+            hitEnds.Clear();
+            hitCur = -1;
+        }
+
+        // A text change invalidates the match offsets; rescans happen at the end of the
+        // edit, never during paint or while a batch of replacements is in flight.
+        void RefreshFindIfDirty()
+        {
+            if (!findDirty) return;
+            if (loading || replacingHits || find == null || !find.Visible) return;
+            FindRun(false);
+        }
+
         void OpenFind()
         {
             string sel = ed.SelectionLength > 0 && ed.SelectionLength < 200 ? ed.SelectedText : "";
@@ -31,6 +51,7 @@ namespace Sharp
         // the first match at or after the caret and scroll to it.
         void FindRun(bool jump)
         {
+            findDirty = false;
             hits.Clear();
             hitEnds.Clear();
             hitCur = -1;
@@ -56,13 +77,37 @@ namespace Sharp
             }
             if (hits.Count > 0)
             {
-                int c = ed.SelectionStart;
-                hitCur = 0;
-                for (int k = 0; k < hits.Count; k++) if (hits[k] >= c) { hitCur = k; break; }
-                if (jump) SelectHit();
+                hitCur = SelectedHit();
+                if (jump)
+                {
+                    if (hitCur < 0) hitCur = NextHit(1);
+                    SelectHit();
+                }
             }
             FindCount();
             ed.Invalidate();
+        }
+
+        // Index of the hit exactly matching the current selection, or -1.
+        int SelectedHit()
+        {
+            if (ed.SelectionLength == 0) return -1;
+            int a = ed.SelectionStart;
+            int i = hits.BinarySearch(a);
+            return i >= 0 && hitEnds[i] == a + ed.SelectionLength ? i : -1;
+        }
+
+        // Next hit in direction (+1/-1), wrapping at both ends. An exact selection steps
+        // from its own index; otherwise the caret's insertion point decides.
+        int NextHit(int direction)
+        {
+            int a = ed.SelectionStart;
+            int i = hits.BinarySearch(a);
+            bool exact = i >= 0 && hitEnds[i] == a + ed.SelectionLength;
+            if (i < 0) i = ~i;
+            if (direction < 0) return i == 0 ? hits.Count - 1 : i - 1;
+            if (exact) i++;
+            return i == hits.Count ? 0 : i;
         }
 
         void SelectHit()
@@ -75,13 +120,17 @@ namespace Sharp
         void FindCount()
         {
             if (find == null) return;
-            find.Count = find.Box.Text.Length == 0 ? "" : (hits.Count == 0 ? "No results" : (hitCur + 1) + " of " + hits.Count);
+            if (find.Box.Text.Length == 0) { find.Count = ""; return; }
+            if (hits.Count == 0) { find.Count = "No results"; return; }
+            find.Count = hitCur >= 0 ? (hitCur + 1) + " of " + hits.Count
+                : (hits.Count == 1 ? "1 match" : hits.Count + " matches");
         }
 
         void FindStep(int d)
         {
+            RefreshFindIfDirty();
             if (hits.Count == 0) return;
-            hitCur = ((hitCur + d) % hits.Count + hits.Count) % hits.Count;
+            hitCur = NextHit(d);
             SelectHit();
             FindCount();
             ed.Invalidate();
@@ -92,6 +141,9 @@ namespace Sharp
             if (find == null || !find.Visible) return;
             find.Visible = false;
             hits.Clear();
+            hitEnds.Clear();
+            hitCur = -1;
+            findDirty = false;
             ed.Invalidate();
             ed.Focus();
         }
@@ -115,24 +167,29 @@ namespace Sharp
 
         void ReplaceOne(string with)
         {
-            if (ed.ReadOnly || hits.Count == 0 || hitCur < 0) return;
-            int h = hits[hitCur], hitLen = hitEnds[hitCur] - h;
-            if (!(ed.SelectionStart == h && ed.SelectionLength == hitLen)) { SelectHit(); return; }
+            RefreshFindIfDirty();
+            if (ed.ReadOnly || hits.Count == 0) return;
+            int cur = SelectedHit();
+            if (cur < 0) { FindStep(1); return; }
+            int h = hits[cur], end = hitEnds[cur];
             byte st0 = h < styles.Count ? (byte)(styles[h] & ~Md.Pic) : (byte)0;
             var st = new List<byte>();
             for (int i = 0; i < with.Length; i++) st.Add(st0);
-            ReplaceSpan(h, h + hitLen, with, st, false);
-            ed.Select(h + with.Length, 0);
+            replacingHits = true;
+            try { ReplaceSpan(h, end, with, st, false); }
+            finally { replacingHits = false; }
             FindRun(true);
             find.With.Focus();
         }
 
         void ReplaceAllHits(string with)
         {
+            RefreshFindIfDirty();
             if (ed.ReadOnly || hits.Count == 0) return;
             int n = hits.Count;
             var at = new List<int>(hits);
             var ends = new List<int>(hitEnds);
+            replacingHits = true;
             Freeze();
             try
             {
@@ -145,7 +202,11 @@ namespace Sharp
                     ReplaceSpan(h, ends[k], with, st, false);
                 }
             }
-            finally { Thaw(); }
+            finally
+            {
+                replacingHits = false;
+                Thaw();
+            }
             FindRun(false);
             find.With.Focus();
             Notify("Replaced " + n + (n == 1 ? " match" : " matches"));

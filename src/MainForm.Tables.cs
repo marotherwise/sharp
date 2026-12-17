@@ -265,6 +265,7 @@ namespace Sharp
             Darkify();
             LayoutAll();
             SetMargins();
+            if (file != null) { LoadFile(); return; }
             LoadNote(Program.Pos, false);
             titles.Clear();
             RefreshDrawer(true);
@@ -308,8 +309,9 @@ namespace Sharp
             int barH = (int)Math.Round(40 * s);
             int w = ClientSize.Width, h = ClientSize.Height;
             bar.Bounds = new Rectangle(0, 0, Math.Max(10, w), barH);
-            bar.Relayout();
-            int top = barH + (int)Math.Round(20 * s);
+            if (file != null) LayoutFileButtons();
+            else bar.Relayout();
+            int top = barH + (int)Math.Round((file == null ? 20 : 10) * s);
             int bottom = (int)Math.Round(24 * s);
             int sideW = (int)Math.Round(260 * s);
             if (drawerW > sideW || (slideOpen && (slide == null || !slide.Enabled))) drawerW = slideOpen ? sideW : drawerW;
@@ -333,7 +335,7 @@ namespace Sharp
                 float sc = (float)DeviceDpi / 96f;
                 int min = (int)Math.Round(28 * sc);
                 int col = (int)Math.Round(720 * sc);
-                int hx = Math.Max(min, (host.Width - col) / 2);
+                int hx = IsSource ? min : Math.Max(min, (host.Width - col) / 2);
                 SendMessage(ed.Handle, EM_SETMARGINS,
                     (IntPtr)(EC_LEFTMARGIN | EC_RIGHTMARGIN),
                     (IntPtr)((hx << 16) | hx));
