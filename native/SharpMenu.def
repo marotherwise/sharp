@@ -1,0 +1,4 @@
+LIBRARY SharpMenu
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow   PRIVATE

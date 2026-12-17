@@ -54,7 +54,9 @@ Runs on Windows 10 and 11.
 
 ## Open with Sharp
 
-Turn on **Open with Sharp** in Settings to add it to File Explorer's right-click menu for text and code files. On Windows 11, look under **Show more options**. It only affects your account and doesn't change your default editors. Turn it off before moving or deleting `Sharp.exe`.
+Turn on **Open with Sharp** in Settings to add it to File Explorer's right-click menu for text and code files. On Windows 10 it appears in the classic right-click menu; on Windows 11 it is added to the main right-click menu as well as **Show more options**. It only affects your account and doesn't change your default editors. Turn it off before moving or deleting `Sharp.exe`.
+
+The Windows 11 main-menu entry is a native `IExplorerCommand` (`packaging\SharpMenu.dll`) registered through a per-user sparse package. Sharp stages the command and a copy of `Sharp.exe` in `%LOCALAPPDATA%\Sharp\Shell` and asks Windows to register the package. The bundled `Sharp.Sparse.msix` is locally signed with a self-signed certificate; enabling the switch imports that public certificate into your current user's Trusted People store so Windows accepts the package. Nothing is installed for other users or as an administrator. If you rebuild the package with `packaging\Build-SharpShell.ps1 -TrustCertificate` (requires the Windows SDK), turn **Open with Sharp** off and on again. Sharp also looks for a signed `Sharp.Sparse.msix` beside `Sharp.exe` or in `packaging\`. If File Explorer does not refresh the main menu immediately, restart File Explorer or sign out and back in.
 
 Press **Ctrl+O** to open a file from Sharp, or click the **<>** button to start a code file. Sharp picks the language from the filename. Use the language menu to switch syntax colours and indentation, or choose **Plain text**.
 
@@ -103,6 +105,8 @@ Nothing leaves your PC unless you turn on the GitHub backup in Settings. That us
 
 ```
 src\       the app, one file per part (editor, sidebar, markdown, sync...)
+native\    native IExplorerCommand used by the Windows 11 context menu
+packaging\ sparse package manifest, build script and the prebuilt native command
 model\     training and export scripts for the grammar model
 assets\    icons, manifest and the welcome note
 tools\     the script that draws the logo

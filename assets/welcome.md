@@ -17,7 +17,7 @@ Start typing. Sharp saves your notes on your PC as Markdown files. You do not ne
 ## Work with text and code files
 
 - Use **Ctrl+O** to open a file or **Ctrl+Shift+N** to start a code file. Pick the language at the top left.
-- Turn on **Open with Sharp** in Settings to open text and code files from File Explorer's right-click menu.
+- Turn on **Open with Sharp** in Settings to open text and code files from File Explorer's right-click menu, including the Windows 11 main menu.
 - Files stay separate from notes. Press **Ctrl+S** to save or **Ctrl+Shift+S** to save as another file.
 
 ## Find and save your notes

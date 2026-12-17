@@ -299,6 +299,9 @@ namespace Sharp
             {
                 if (change) ExplorerMenu.SetEnabled(explorer.Checked);
                 else explorer.Checked = ExplorerMenu.Enabled;
+                if (!string.IsNullOrEmpty(ExplorerMenu.LastWarning))
+                    MessageBox.Show(this, ExplorerMenu.LastWarning, "Sharp",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             catch (System.Security.SecurityException) { }
